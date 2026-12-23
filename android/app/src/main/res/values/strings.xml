@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">YouTube Launcher</string>
+    <string name="a11y_label">YouTube Launcher autoplay</string>
+    <string name="a11y_description">On an explicit manual or remote command, opens YouTube, searches for the requested text and plays the first result. If the phone is locked, the result (or a linked video) plays in the app\'s own player over the lock screen. While YouTube is open it can also remember the on-screen video so it can be reopened later — even from the background. Nothing happens automatically when the phone is idle.</string>
+</resources>

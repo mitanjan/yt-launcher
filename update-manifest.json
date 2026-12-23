@@ -1,0 +1,6 @@
+{
+  "versionCode": 16,
+  "versionName": "0.0.1",
+  "apkUrl": "https://github.com/mitanjan/yt-launcher/releases/download/0.0.1/bootstrap-release.apk",
+  "notes": "First GitHub release: Matrix bot icon, Material 3 UI, Telegram fleet control, in-app update check."
+}
