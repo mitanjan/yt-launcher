@@ -2,7 +2,6 @@ package com.example.youtubelauncher;
 
 import android.accessibilityservice.AccessibilityServiceInfo;
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.app.AppOpsManager;
 import android.content.Intent;
 import android.content.pm.PackageInfo;
@@ -11,7 +10,6 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Process;
 import android.provider.Settings;
-import android.view.View;
 import android.view.accessibility.AccessibilityManager;
 import android.widget.Button;
 import android.widget.EditText;
@@ -40,9 +38,8 @@ public class MainActivity extends Activity {
     private EditText usersField;
     private EditText intervalField;
     private EditText manualField;
-    private EditText updateUrlField;
     private Button updateButton;
-    private boolean checkingUpdate;
+    private boolean updating;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -57,28 +54,29 @@ public class MainActivity extends Activity {
         usersField = findViewById(R.id.field_users);
         intervalField = findViewById(R.id.field_interval);
         manualField = findViewById(R.id.field_manual);
-        updateUrlField = findViewById(R.id.field_update_url);
         updateButton = findViewById(R.id.btn_update);
 
         tokenField.setText(TelegramConfig.token(this));
         deviceField.setText(TelegramConfig.deviceId(this));
         usersField.setText(TelegramConfig.allowedUsersRaw(this));
         intervalField.setText(String.valueOf(TelegramConfig.pollIntervalSeconds(this)));
-        updateUrlField.setText(TelegramConfig.updateUrl(this));
-        updateStatusView.setText("Current version: " + currentVersionLabel());
+        showUpdateStatus("Current version: " + currentVersionLabel());
 
         findViewById(R.id.btn_accessibility).setOnClickListener(v -> openAccessibilitySettings());
         findViewById(R.id.btn_restricted).setOnClickListener(v -> openAppInfo());
         findViewById(R.id.btn_save).setOnClickListener(v -> saveTelegramSettings());
         findViewById(R.id.btn_test).setOnClickListener(v -> testBotToken());
         findViewById(R.id.btn_play).setOnClickListener(v -> playManually());
-        updateButton.setOnClickListener(v -> checkForUpdates());
+        updateButton.setOnClickListener(v -> startUpdate());
     }
 
     @Override
     protected void onResume() {
         super.onResume();
         refreshStatus();
+        if (!updating && !UpdateInstaller.lastMessage.isEmpty()) {
+            showUpdateStatus(UpdateInstaller.lastMessage);
+        }
     }
 
     // ------------------------------------------------------------ actions
@@ -125,12 +123,10 @@ public class MainActivity extends Activity {
     private void saveTelegramSettings() {
         TelegramConfig.save(this,
                 text(tokenField), text(deviceField), text(usersField), text(intervalField));
-        TelegramConfig.saveUpdateUrl(this, text(updateUrlField));
         tokenField.setText(TelegramConfig.token(this));
         deviceField.setText(TelegramConfig.deviceId(this));
         usersField.setText(TelegramConfig.allowedUsersRaw(this));
         intervalField.setText(String.valueOf(TelegramConfig.pollIntervalSeconds(this)));
-        updateUrlField.setText(TelegramConfig.updateUrl(this));
         refreshStatus();
         Toast.makeText(this, "Settings saved", Toast.LENGTH_SHORT).show();
     }
@@ -166,73 +162,66 @@ public class MainActivity extends Activity {
         Toast.makeText(this, "Playing: " + input, Toast.LENGTH_SHORT).show();
     }
 
-    private void checkForUpdates() {
-        if (checkingUpdate) {
+    /** One tap: check, download, verify signature, install. */
+    private void startUpdate() {
+        if (updating) {
             return;
         }
-        String url = text(updateUrlField);
-        TelegramConfig.saveUpdateUrl(this, url);
-        if (url.isEmpty()) {
-            showUpdateStatus("Set an update manifest URL first");
-            return;
-        }
-        checkingUpdate = true;
+        updating = true;
         updateButton.setEnabled(false);
         updateButton.setText("Checking...");
-        showUpdateStatus("Checking " + url);
-        UpdateChecker.checkAsync(this, url, result -> {
-            checkingUpdate = false;
-            updateButton.setEnabled(true);
-            updateButton.setText("Check for updates");
+        showUpdateStatus("Checking for updates...");
+        UpdateChecker.checkAsync(this, result -> {
             if (result.error != null) {
-                showUpdateStatus("Update check failed: " + result.error);
-                Toast.makeText(this, "Update check failed", Toast.LENGTH_SHORT).show();
+                finishUpdate("Update check failed: " + result.error);
                 return;
             }
             if (!result.updateAvailable) {
-                String message = "You're up to date (" + currentVersionLabel() + ")";
-                showUpdateStatus(message);
-                Toast.makeText(this, message, Toast.LENGTH_SHORT).show();
+                finishUpdate("Up to date (" + currentVersionLabel() + ")");
                 return;
             }
-
             String latest = (result.latestVersionName == null || result.latestVersionName.isEmpty())
                     ? String.valueOf(result.latestVersionCode)
                     : result.latestVersionName + " (" + result.latestVersionCode + ")";
-            showUpdateStatus("Update available: " + latest);
-            String notes = (result.notes == null || result.notes.isEmpty())
-                    ? "" : "\n\n" + trim(result.notes, 400);
-            AlertDialog.Builder builder = new AlertDialog.Builder(this)
-                    .setTitle("Update available")
-                    .setMessage("Installed: " + currentVersionLabel() + "\nLatest: " + latest
-                            + notes)
-                    .setNegativeButton("Later", null);
-            if (result.apkUrl != null && !result.apkUrl.isEmpty()) {
-                builder.setPositiveButton("Download", (dialog, which) ->
-                        UpdateChecker.openDownload(this, result.apkUrl));
-            } else {
-                builder.setPositiveButton("OK", null);
-            }
-            builder.show();
+            showUpdateStatus("Downloading " + latest + "...");
+            updateButton.setText("Downloading...");
+            UpdateChecker.downloadAndVerifyAsync(this, result.apkUrl,
+                    result.latestVersionCode, (apk, error) -> {
+                        if (error != null) {
+                            finishUpdate("Download failed: " + error);
+                            return;
+                        }
+                        if (!UpdateInstaller.canInstall(this)) {
+                            finishUpdate("Allow unknown-app installs for YT Launcher, then tap Update");
+                            UpdateInstaller.requestInstallPermission(this);
+                            return;
+                        }
+                        showUpdateStatus("Installing " + latest + "...");
+                        UpdateInstaller.install(this, apk, latest);
+                        updating = false;
+                        updateButton.setEnabled(true);
+                        updateButton.setText("Update");
+                    });
         });
+    }
+
+    private void finishUpdate(String message) {
+        updating = false;
+        updateButton.setEnabled(true);
+        updateButton.setText("Update");
+        showUpdateStatus(message);
+        Toast.makeText(this, message, Toast.LENGTH_LONG).show();
     }
 
     private void showUpdateStatus(String message) {
         if (updateStatusView != null) {
+            UpdateInstaller.lastMessage = message;
             updateStatusView.setText(message);
         }
     }
 
     private static String text(EditText field) {
         return field == null ? "" : field.getText().toString().trim();
-    }
-
-    private static String trim(String value, int max) {
-        if (value == null) {
-            return "";
-        }
-        String clean = value.replace('\n', ' ').replace('\r', ' ').trim();
-        return clean.length() <= max ? clean : clean.substring(0, max) + "...";
     }
 
     private String currentVersionLabel() {

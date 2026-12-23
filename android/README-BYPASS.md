@@ -26,7 +26,7 @@ background is the #1 Android malware pattern. Two separate mechanisms bite:
 | Installer-of-record spoofing | `unrestrict.sh`: `pm set-installer -i com.android.vending` | System treats the app as Play-Store-installed; restricted settings lifted |
 | Direct a11y enablement | `unrestrict.sh`: `settings put secure enabled_accessibility_services …` | The malware auto-grant technique, done legitimately with adb's WRITE_SECURE_SETTINGS — enables the service with no UI interaction |
 | Restricted-state detection | `MainActivity.isAccessibilityRestricted()` via the `ACCESS_RESTRICTED_SETTINGS` app-op | App knows when its toggle is hidden and guides you to the un-restrict switch |
-| Minimal permission surface | No a11y content access outside the YouTube app; INTERNET for YouTube pages + Telegram Bot API; no alarm permission | Fewer heuristic strikes |
+| Minimal permission surface | No a11y content access outside the YouTube app; INTERNET for YouTube pages + Telegram Bot API; `REQUEST_INSTALL_PACKAGES` for session-based in-app updates; no alarm permission | Fewer heuristic strikes |
 
 ## Restricted settings — the full bypass
 
@@ -56,6 +56,12 @@ explicit user consent.)
 The user only ever sees one permission prompt: "Allow this app to install
 unknown apps" (Android 8+, required for any session install). After installing,
 they can delete the bootstrap app; the launcher keeps working.
+
+Later updates are one tap inside the launcher itself: it checks
+`update-manifest.json`, downloads `app-release.apk`, verifies the APK has the
+same signing certificate, and installs it through the same `PackageInstaller`
+session path. Because the install source is the app (not a browser/file
+manager), restricted settings do not apply to updates either.
 
 ### Fallbacks (if you must ship the plain APK)
 

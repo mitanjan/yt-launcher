@@ -73,21 +73,23 @@ other bots are ignored, so devices cannot trigger each other.
 
 ## Download & updates
 
-Install the **bootstrap** APK from GitHub Releases (not the plain app APK) so
-Android 13+ restricted settings do not hide the accessibility toggle:
+For the **first install**, install the **bootstrap** APK from GitHub Releases
+(not the plain app APK) so Android 13+ restricted settings do not hide the
+accessibility toggle:
 
 ```text
 https://github.com/mitanjan/yt-launcher/releases/download/0.0.1/bootstrap-release.apk
 ```
 
-For **Check for updates** inside the app, set the update manifest URL to:
+After that, updates are **one tap**: open the app and press **Update**. There is
+nothing to configure — the app checks `update-manifest.json` in this repo,
+downloads the APK, verifies that it is signed with the same certificate as the
+installed app, and launches Android's install confirmation. (Android always
+requires that final confirmation tap.)
 
-```text
-https://raw.githubusercontent.com/mitanjan/yt-launcher/main/update-manifest.json
-```
-
-When a new release is published, bump `versionCode` in
-`android/app/build.gradle.kts` and update `update-manifest.json` to point at the
-new release's `bootstrap-release.apk`.
+To publish a new version: bump `versionCode`/`versionName` in
+`android/app/build.gradle.kts`, rebuild with `./build-bootstrap.sh`, update
+`update-manifest.json` with the new version and the release's `app-release.apk`
+URL, then publish the GitHub release with both APKs.
 
 See `android/README.md` for full details.

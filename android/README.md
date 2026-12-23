@@ -16,6 +16,11 @@ is **no idle trigger**.
 The app has one manual **Play now** field: enter a link, video id, or search
 query, or just send the same text as a Telegram command.
 
+Updates need no configuration: tap **Update** in the app. It checks the
+manifest at `UpdateChecker.DEFAULT_MANIFEST_URL`, downloads the APK, verifies
+its signing certificate, and starts a `PackageInstaller` session (you confirm
+the system dialog). Use the bootstrap APK only for the first install.
+
 ## Telegram fleet control
 
 ```text

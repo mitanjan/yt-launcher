@@ -14,8 +14,8 @@ android {
         applicationId = "com.mit.ytlauncher"
         minSdk = 29
         targetSdk = 36
-        versionCode = 16
-        versionName = "0.0.1"
+        versionCode = 17
+        versionName = "0.0.2"
     }
 
     signingConfigs {

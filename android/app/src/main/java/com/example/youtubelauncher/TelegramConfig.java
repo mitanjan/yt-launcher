@@ -23,7 +23,6 @@ final class TelegramConfig {
     static final String KEY_INTERVAL = "interval_s";
     static final String KEY_OFFSET = "telegram_offset";
     static final String KEY_USERNAME = "bot_username";
-    static final String KEY_UPDATE_URL = "update_url";
 
     private TelegramConfig() {
     }
@@ -74,16 +73,6 @@ final class TelegramConfig {
     static int pollIntervalSeconds(Context context) {
         int seconds = prefs(context).getInt(KEY_INTERVAL, 15);
         return Math.max(5, Math.min(300, seconds));
-    }
-
-    /** HTTPS URL of a JSON manifest checked for in-app updates. */
-    static String updateUrl(Context context) {
-        String value = prefs(context).getString(KEY_UPDATE_URL, "");
-        return value == null ? "" : value.trim();
-    }
-
-    static void saveUpdateUrl(Context context, String url) {
-        prefs(context).edit().putString(KEY_UPDATE_URL, url == null ? "" : url.trim()).apply();
     }
 
     /** Cached @username of this phone's bot, used to honour @mentions. */

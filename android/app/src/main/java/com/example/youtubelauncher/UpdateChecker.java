@@ -1,9 +1,9 @@
 package com.example.youtubelauncher;
 
 import android.content.Context;
-import android.content.Intent;
 import android.content.pm.PackageInfo;
-import android.net.Uri;
+import android.content.pm.PackageManager;
+import android.content.pm.Signature;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
@@ -12,21 +12,31 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.BufferedReader;
+import java.io.File;
+import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * Checks a JSON manifest (or a GitHub Releases "latest" API URL) for a newer
- * APK. No app store, no backend: the URL points at a file you host yourself.
+ * Built-in updater: no URL to configure. Fetches the project's manifest from
+ * GitHub, downloads the APK, and verifies its signing certificate before
+ * handing it to UpdateInstaller.
  */
 final class UpdateChecker {
 
+    /** manifest.json in this repo; updated whenever a release is published. */
+    static final String DEFAULT_MANIFEST_URL =
+            "https://raw.githubusercontent.com/mitanjan/yt-launcher/main/update-manifest.json";
+
     private static final String TAG = "UpdateChecker";
+    private static final long MAX_APK_BYTES = 100L * 1024 * 1024;
     private static final ExecutorService EXECUTOR = Executors.newSingleThreadExecutor();
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
 
@@ -57,13 +67,18 @@ final class UpdateChecker {
         void onResult(Result result);
     }
 
+    interface DownloadCallback {
+        void onResult(File apk, String error);
+    }
+
     private UpdateChecker() {
     }
 
-    static void checkAsync(Context context, String manifestUrl, Callback callback) {
+    static void checkAsync(Context context, Callback callback) {
         final int currentCode;
         try {
-            PackageInfo info = context.getPackageManager().getPackageInfo(context.getPackageName(), 0);
+            PackageInfo info = context.getPackageManager()
+                    .getPackageInfo(context.getPackageName(), 0);
             currentCode = (int) info.getLongVersionCode();
         } catch (Exception e) {
             MAIN.post(() -> callback.onResult(Result.error("Could not read app version")));
@@ -72,7 +87,7 @@ final class UpdateChecker {
         EXECUTOR.execute(() -> {
             Result result;
             try {
-                result = check(manifestUrl, currentCode);
+                result = check(DEFAULT_MANIFEST_URL, currentCode);
             } catch (Exception e) {
                 Log.w(TAG, "Update check failed", e);
                 String message = e.getMessage();
@@ -84,15 +99,7 @@ final class UpdateChecker {
     }
 
     private static Result check(String manifestUrl, int currentCode) throws Exception {
-        String url = manifestUrl == null ? "" : manifestUrl.trim();
-        if (url.isEmpty()) {
-            return Result.error("Set an update manifest URL first");
-        }
-        if (!url.startsWith("https://") && !url.startsWith("http://")) {
-            return Result.error("Update URL must start with https://");
-        }
-
-        JSONObject json = new JSONObject(httpGet(url));
+        JSONObject json = new JSONObject(httpGet(manifestUrl));
 
         String latestName;
         int latestCode;
@@ -100,7 +107,7 @@ final class UpdateChecker {
         String notes;
 
         if (json.has("tag_name") || json.has("assets")) {
-            // GitHub Releases API: https://api.github.com/repos/OWNER/REPO/releases/latest
+            // GitHub Releases API, if the manifest is ever pointed there.
             latestName = json.optString("tag_name", "").trim();
             if (latestName.startsWith("v") || latestName.startsWith("V")) {
                 latestName = latestName.substring(1);
@@ -123,9 +130,96 @@ final class UpdateChecker {
         if (latestCode < 0) {
             return Result.error("Manifest has no versionCode");
         }
+        if (apkUrl.isEmpty() || (!apkUrl.startsWith("https://") && !apkUrl.startsWith("http://"))) {
+            return Result.error("Manifest has no valid apkUrl");
+        }
 
         boolean available = latestCode > currentCode;
         return new Result(available, latestName, latestCode, apkUrl, notes, null);
+    }
+
+    /** Downloads the APK and refuses anything not signed by our own certificate. */
+    static void downloadAndVerifyAsync(Context context, String apkUrl, int minVersionCode,
+                                       DownloadCallback callback) {
+        File out = new File(context.getCacheDir(), "update.apk");
+        EXECUTOR.execute(() -> {
+            try {
+                download(apkUrl, out);
+                verify(context, out, minVersionCode);
+                MAIN.post(() -> callback.onResult(out, null));
+            } catch (Exception e) {
+                Log.w(TAG, "Update download failed", e);
+                String message = e.getMessage();
+                MAIN.post(() -> callback.onResult(null,
+                        message == null ? "Download failed" : message));
+            }
+        });
+    }
+
+    private static void download(String urlString, File out) throws Exception {
+        HttpURLConnection conn = (HttpURLConnection) new URL(urlString).openConnection();
+        conn.setConnectTimeout(20000);
+        conn.setReadTimeout(60000);
+        conn.setRequestMethod("GET");
+        conn.setRequestProperty("User-Agent", "YouTubeLauncher-UpdateChecker");
+        try {
+            int code = conn.getResponseCode();
+            if (code < 200 || code >= 300) {
+                throw new RuntimeException("HTTP " + code + " downloading APK");
+            }
+            if (conn.getContentLengthLong() > MAX_APK_BYTES) {
+                throw new RuntimeException("APK is too large");
+            }
+            long total = 0;
+            try (InputStream in = conn.getInputStream();
+                 OutputStream fout = new FileOutputStream(out)) {
+                byte[] buf = new byte[16384];
+                int n;
+                while ((n = in.read(buf)) > 0) {
+                    total += n;
+                    if (total > MAX_APK_BYTES) {
+                        throw new RuntimeException("APK is too large");
+                    }
+                    fout.write(buf, 0, n);
+                }
+            }
+            if (total < 1024) {
+                throw new RuntimeException("Downloaded file is not an APK");
+            }
+        } finally {
+            conn.disconnect();
+        }
+    }
+
+    private static void verify(Context context, File apk, int minVersionCode) throws Exception {
+        PackageManager pm = context.getPackageManager();
+        PackageInfo candidate = pm.getPackageArchiveInfo(apk.getAbsolutePath(),
+                PackageManager.GET_SIGNING_CERTIFICATES);
+        if (candidate == null) {
+            throw new RuntimeException("Downloaded file is not a valid APK");
+        }
+        if (candidate.getLongVersionCode() < minVersionCode) {
+            throw new RuntimeException("APK version is older than expected");
+        }
+        PackageInfo installed = pm.getPackageInfo(context.getPackageName(),
+                PackageManager.GET_SIGNING_CERTIFICATES);
+        if (!certificateHash(candidate).equals(certificateHash(installed))) {
+            throw new RuntimeException("APK signature does not match this app");
+        }
+    }
+
+    private static String certificateHash(PackageInfo info) throws Exception {
+        Signature[] sigs = info.signingInfo != null
+                ? info.signingInfo.getApkContentsSigners() : info.signatures;
+        if (sigs == null || sigs.length == 0) {
+            throw new RuntimeException("No signing certificate found");
+        }
+        byte[] digest = MessageDigest.getInstance("SHA-256").digest(sigs[0].toByteArray());
+        StringBuilder hex = new StringBuilder(digest.length * 2);
+        for (byte b : digest) {
+            hex.append(String.format("%02x", b));
+        }
+        return hex.toString();
     }
 
     private static String pickApkUrl(JSONArray assets) {
@@ -140,23 +234,20 @@ final class UpdateChecker {
             }
             String name = asset.optString("name", "");
             String download = asset.optString("browser_download_url", "");
-            if (download.isEmpty()) {
+            if (download.isEmpty() || !name.endsWith(".apk")) {
                 continue;
             }
-            if (name.endsWith(".apk")) {
-                if (name.contains("bootstrap")) {
-                    return download;
-                }
-                if (fallback.isEmpty()) {
-                    fallback = download;
-                }
+            if (!name.contains("bootstrap")) {
+                return download;
+            }
+            if (fallback.isEmpty()) {
+                fallback = download;
             }
         }
         return fallback;
     }
 
     private static int parseVersionCode(String versionName, JSONObject json) {
-        // Allow explicit versionCode alongside tag_name (also inside release body).
         int explicit = json.optInt("versionCode",
                 json.optInt("version_code", json.optInt("latestVersionCode", -1)));
         if (explicit >= 0) {
@@ -175,7 +266,6 @@ final class UpdateChecker {
                 }
             }
         }
-        // Fallback: only accept plain integers (e.g. a tag named "14").
         String digits = versionName == null ? "" : versionName.trim();
         if (digits.startsWith("v") || digits.startsWith("V")) {
             digits = digits.substring(1);
@@ -229,10 +319,8 @@ final class UpdateChecker {
                 new InputStreamReader(stream, StandardCharsets.UTF_8))) {
             StringBuilder out = new StringBuilder();
             String line;
-            while ((line = reader.readLine()) != null) {
-                if (out.length() < 64000) {
-                    out.append(line);
-                }
+            while ((line = reader.readLine()) != null && out.length() < 64000) {
+                out.append(line);
             }
             return out.toString();
         } finally {
@@ -246,15 +334,5 @@ final class UpdateChecker {
         }
         String clean = value.replace('\n', ' ').replace('\r', ' ').trim();
         return clean.length() <= max ? clean : clean.substring(0, max) + "...";
-    }
-
-    static void openDownload(Context context, String apkUrl) {
-        String url = apkUrl == null ? "" : apkUrl.trim();
-        if (url.isEmpty()) {
-            return;
-        }
-        Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
-        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        context.startActivity(intent);
     }
 }
