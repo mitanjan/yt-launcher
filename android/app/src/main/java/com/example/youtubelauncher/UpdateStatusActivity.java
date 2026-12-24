@@ -32,16 +32,24 @@ public class UpdateStatusActivity extends Activity {
                     confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                     startActivity(confirm);
                     UpdateInstaller.lastMessage = "Confirm the system dialog to finish updating";
+                    EventStore.record(this, EventStore.INFO, "Update awaiting confirmation",
+                            UpdateInstaller.lastMessage);
                 } catch (Exception e) {
                     UpdateInstaller.lastMessage = "Could not open the install confirmation";
+                    EventStore.record(this, EventStore.ERROR, "Update failed",
+                            UpdateInstaller.lastMessage);
                     Toast.makeText(this, UpdateInstaller.lastMessage, Toast.LENGTH_LONG).show();
                 }
             } else {
                 UpdateInstaller.lastMessage = "Install confirmation was not provided";
+                EventStore.record(this, EventStore.ERROR, "Update failed",
+                        UpdateInstaller.lastMessage);
                 Toast.makeText(this, UpdateInstaller.lastMessage, Toast.LENGTH_LONG).show();
             }
         } else if (status == PackageInstaller.STATUS_SUCCESS) {
             UpdateInstaller.lastMessage = "Update installed";
+            EventStore.record(this, EventStore.SUCCESS, "Update installed",
+                    "PackageInstaller session succeeded");
             Toast.makeText(this, "Update installed", Toast.LENGTH_LONG).show();
         } else {
             String message = "Update failed (status " + status + ")";
@@ -50,6 +58,7 @@ public class UpdateStatusActivity extends Activity {
                 message += ": " + detail;
             }
             UpdateInstaller.lastMessage = message;
+            EventStore.record(this, EventStore.ERROR, "Update failed", message);
             Toast.makeText(this, message, Toast.LENGTH_LONG).show();
         }
         finish();

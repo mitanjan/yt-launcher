@@ -1,25 +1,43 @@
 # YouTubeLauncher — Android app
 
-This folder is the Android/Gradle project (app module + bootstrap installer).
-There is no backend and no PC client: the app talks directly to the Telegram
-Bot API with one bot token per phone.
+Gradle project with two product flavors:
+
+- `admin` → `com.mit.ytlauncher`, launches `MainActivity` (command center)
+- `fleet` → `com.mit.ytlauncher.fleet`, launches `FleetActivity` (minimal setup)
+
+Shared code lives in `app/src/main`: `ControlService`, `TelegramClient`,
+`TelegramConfig`, `EventStore`, `FleetState`, `UpdateChecker`, `UpdateInstaller`,
+`PlayCommandReceiver`, `BootCompletedReceiver`.
 
 Playback happens only on an explicit button press or Telegram command — there
-is **no idle trigger**.
+is **no idle trigger**, no accessibility service and no WebView player. Exact
+links/video ids launch `ACTION_VIEW vnd.youtube:<id>` pinned to the YouTube app;
+search queries resolve the top result id from YouTube's results page and launch
+it the same way, falling back to YouTube's real in-app `ACTION_SEARCH` screen.
 
-- **Unlocked:** open the YouTube app → tap Search → type the query → submit →
-  tap the first video result.
-- **Locked (PIN/pattern keyguard):** resolve the first result over HTTPS and
-  play it in the app's own show-when-locked `PlayerActivity` (audio starts
-  without unlocking). An exact link plays directly in that player.
+## Admin command center
 
-The app has one manual **Play now** field: enter a link, video id, or search
-query, or just send the same text as a Telegram command.
+Four tabs — **Overview**, **Devices**, **Activity**, **Settings** — show only
+real, locally observable state:
 
-Updates need no configuration: tap **Update** in the app. It checks the
-manifest at `UpdateChecker.DEFAULT_MANIFEST_URL`, downloads the APK, verifies
-its signing certificate, and starts a `PackageInstaller` session (you confirm
-the system dialog). Use the bootstrap APK only for the first install.
+- **Overview:** local node status, numerical indicators, distribution bar and
+  Telegram-relay topology for this phone and registered peer ids.
+- **Devices:** the directly observable local node (model, Android version,
+  battery, network, last poll, last launched video) plus a local registry of
+  other phones' device ids for `/play -d` targeting. Peers show `UNOBSERVED`.
+- **Activity:** chronological feed of real local events (commands, connection
+  state, config changes, update results), stored on this device only.
+- **Settings:** Telegram config, token verification, manual playback,
+  permissions, one-tap updates and command reference.
+
+Fleet phones do not include any of these screens. Their single `FleetActivity`
+shows node status, the background-launch permission, Telegram config, manual
+play and the one-tap update button.
+
+Updates need no configuration: tap **Update**. It reads
+`UpdateChecker.DEFAULT_MANIFEST_URL`, picks `apkUrl` (admin) or `fleetApkUrl`
+(fleet), downloads the APK, verifies the signing certificate and starts a
+`PackageInstaller` session (you confirm the system dialog).
 
 ## Telegram fleet control
 
@@ -35,47 +53,41 @@ Each phone ──sendMessage──▶ group (status / help replies)
 
 Every bot token has its own `getUpdates` offset, so phones cannot consume each
 other's commands. Phones make only **outbound HTTPS** requests to
-`api.telegram.org`: no ports opened, no VPN, no reachable host, works on any
-network including mobile data.
+`api.telegram.org`: no ports opened, no VPN, no reachable host.
 
 ### 1. Telegram setup (once per phone)
 
-1. Message [@BotFather](https://t.me/BotFather) → `/newbot`, choose a name and
+1. [@BotFather](https://t.me/BotFather) → `/newbot`, choose a name and
    username, and copy the token. Repeat for every phone.
 2. Create a private group and add all device bots.
 3. For each bot, message @BotFather `/setprivacy` → **Disable**, then remove
-   and re-add the bot to the group. Bots with privacy mode enabled do not see
-   ordinary group messages.
+   and re-add the bot to the group.
 4. Get your numeric user id from [@userinfobot](https://t.me/userinfobot).
-
-Bot-to-Bot Communication Mode is **not** needed: you are a human posting the
-commands, and status replies are only read by you.
 
 ### 2. Configure each phone
 
-Open the app and fill in **Telegram fleet control**:
+Open the app, grant **Display over other apps**, then fill in:
 
-- **Telegram bot token** — the token for *this* phone's bot.
-- **Device id** — blank uses an auto-generated unique id; `pixel6a-1` etc.
-  is easier to target.
-- **Allowed Telegram user ids** — comma-separated numeric ids. Empty means
-  nobody is allowed.
+- **Telegram bot token** — this phone's bot.
+- **Device id** — blank uses an auto-generated unique id.
+- **Allowed Telegram user ids** — comma-separated numeric ids. Empty allows nobody.
 - **Poll interval** — default 15 s, minimum 5 s.
 
-Tap **Save settings**, then **Test connection** (calls Telegram `getMe`).
-Send `/status` in Telegram to get a status reply in that chat.
+Tap **Save**, then **Verify Token** (calls Telegram `getMe`). Send `/status` in
+Telegram to get a status reply in that chat. Saving a new token resets that
+bot's update offset to the beginning.
 
-The poller lives in the accessibility service, so it must be enabled
-(`./unrestrict.sh` handles that over adb). Settings are in
-`SharedPreferences` and survive restarts. Saving a new token resets that bot's
-update offset to the beginning.
+`PlayCommandReceiver` is non-exported (only this app can call it). For adb/MDM
+provisioning without UI interaction:
 
-`PlayCommandReceiver` is non-exported (only this app can call it); an MDM with
-a device-owner profile can provision the same `SharedPreferences` directly.
+```bash
+adb -s <SERIAL> broadcast -a com.mit.ytlauncher.CONFIGURE \
+  --es token '<TOKEN>' --es device 'pixel6a-1' \
+  --es allowed_users '<YOUR_ID>' --es interval 15 \
+  com.mit.ytlauncher
+```
 
 ### 3. Commands
-
-Post these in the group:
 
 ```text
 /play https://youtu.be/RHEzdwlD-Ns              every phone plays that video
@@ -93,7 +105,7 @@ treated as a broadcast `/play`. All other plain text is ignored.
 Status replies look like:
 
 ```text
-STATUS pixel6a-1 | last cmd: RHEzdwlD-Ns (14s ago) | last poll: 3s ago | ok
+STATUS pixel6a-1 | last cmd: RHEzdwlD-Ns (14s ago) | last poll: 3s ago | ok | background launch: granted
 ```
 
 Messages from bots and from user ids outside the allowlist are ignored. A
@@ -102,28 +114,34 @@ target that does not match the phone's device id is ignored (except `all`).
 ## Build & install
 
 ```bash
-./install.sh                       # build + adb install the app + enable a11y
-./build-bootstrap.sh               # installer APK with the app embedded
-adb install -r bootstrap/build/outputs/apk/release/bootstrap-release.apk
-./unrestrict.sh                    # re-enable the accessibility service after install
+./build.sh                    # builds both signed release APKs
+./install.sh admin            # build + adb install command center
+ADB_SERIAL=<SERIAL> ./install.sh fleet   # build + adb install fleet node
 ```
 
-The bootstrap installer contains the newest app APK as `payload.apk`; verify
-the payload checksum against the app APK:
+Outputs:
 
-```bash
-sha256sum app/build/outputs/apk/release/app-release.apk \
-          bootstrap/src/main/assets/payload.apk
+```text
+app/build/outputs/apk/admin/release/app-admin-release.apk
+app/build/outputs/apk/fleet/release/app-fleet-release.apk
 ```
 
-See `README-BYPASS.md` for the accessibility/restricted-settings background.
+`install.sh` also uses `appops` to grant `SYSTEM_ALERT_WINDOW` and
+`REQUEST_INSTALL_PACKAGES` over adb when supported; on a normal phone the user
+grants these in Settings.
 
 ## Permissions
 
-- `INTERNET` — Telegram Bot API (`getUpdates` / `sendMessage`) plus YouTube
-  result and embed pages when the keyguard blocks UI automation.
-- `WAKE_LOCK` — keep the CPU awake during Telegram long-polls and the screen
-  on during playback.
-- Accessibility — drives the YouTube UI and keeps the service alive for
-  polling / background launches. It only reads YouTube's window and extracts
-  11-character video ids.
+- `INTERNET` — Telegram Bot API plus YouTube's search results page for query
+  resolution.
+- `ACCESS_NETWORK_STATE` — active transport (Wi-Fi / mobile / offline) in the UI.
+- `FOREGROUND_SERVICE` + `FOREGROUND_SERVICE_DATA_SYNC` — persistent
+  `ControlService` for Telegram polling.
+- `SYSTEM_ALERT_WINDOW` — documented Android background-activity-launch
+  exemption so commands can open YouTube while the app is backgrounded. **No
+  overlay window is ever drawn.**
+- `REQUEST_INSTALL_PACKAGES` — in-app `PackageInstaller` updates (same signing
+  certificate verified first).
+- `WAKE_LOCK` — keep the CPU awake during Telegram long-polls and the screen on
+  during playback.
+- `RECEIVE_BOOT_COMPLETED` — restart the control poller after reboot.

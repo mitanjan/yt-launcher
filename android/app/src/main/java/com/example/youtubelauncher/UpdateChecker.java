@@ -87,7 +87,7 @@ final class UpdateChecker {
         EXECUTOR.execute(() -> {
             Result result;
             try {
-                result = check(DEFAULT_MANIFEST_URL, currentCode);
+                result = check(DEFAULT_MANIFEST_URL, currentCode, flavorApkKey());
             } catch (Exception e) {
                 Log.w(TAG, "Update check failed", e);
                 String message = e.getMessage();
@@ -98,7 +98,12 @@ final class UpdateChecker {
         });
     }
 
-    private static Result check(String manifestUrl, int currentCode) throws Exception {
+    /** Fleet phones and the admin command center ship as separate APKs. */
+    private static String flavorApkKey() {
+        return "fleet".equals(BuildConfig.FLAVOR) ? "fleetApkUrl" : "apkUrl";
+    }
+
+    private static Result check(String manifestUrl, int currentCode, String apkKey) throws Exception {
         JSONObject json = new JSONObject(httpGet(manifestUrl));
 
         String latestName;
@@ -120,7 +125,8 @@ final class UpdateChecker {
                     "versionName", "version_name", "latestVersionName", "name");
             latestCode = json.optInt("versionCode",
                     json.optInt("version_code", json.optInt("latestVersionCode", -1)));
-            apkUrl = firstNonEmpty(json, "apkUrl", "apk_url", "url", "downloadUrl", "download_url");
+            apkUrl = firstNonEmpty(json, apkKey, "apkUrl", "apk_url", "url",
+                    "downloadUrl", "download_url");
             notes = firstNonEmpty(json, "notes", "releaseNotes", "release_notes", "body", "changelog");
         }
 

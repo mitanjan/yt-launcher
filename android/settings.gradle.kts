@@ -15,4 +15,3 @@ dependencyResolutionManagement {
 
 rootProject.name = "YouTubeLauncher"
 include(":app")
-include(":bootstrap")

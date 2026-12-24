@@ -8,7 +8,7 @@ import android.util.Log;
 /**
  * Local command/provisioning entry point, callable only by this app
  * (non-exported). Remote fleet commands normally arrive through
- * AutoPlayService's Telegram poller; this receiver exists for in-app and
+ * ControlService's Telegram poller; this receiver exists for in-app and
  * device-owner/MDM provisioning flows.
  */
 public class PlayCommandReceiver extends BroadcastReceiver {
@@ -35,11 +35,11 @@ public class PlayCommandReceiver extends BroadcastReceiver {
             return;
         }
         String input = intent.getStringExtra(EXTRA_INPUT);
-        AutoPlayService service = AutoPlayService.getInstance();
+        ControlService service = ControlService.getInstance();
         if (service != null) {
             service.playCommand(input);
         } else {
-            Log.w(TAG, "Accessibility service is not running — command ignored");
+            Log.w(TAG, "Control service is not running — command ignored");
         }
     }
 }

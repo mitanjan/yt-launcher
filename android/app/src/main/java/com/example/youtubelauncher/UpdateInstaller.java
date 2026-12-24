@@ -18,7 +18,7 @@ import java.io.OutputStream;
 
 /**
  * Installs a verified update APK through a PackageInstaller session, the same
- * store-style path the bootstrap uses. Android's own confirmation dialog is
+ * store-style path used by app stores. Android's own confirmation dialog is
  * still shown — no app can silently install an APK.
  */
 final class UpdateInstaller {

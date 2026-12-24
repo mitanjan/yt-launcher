@@ -14,8 +14,26 @@ android {
         applicationId = "com.mit.ytlauncher"
         minSdk = 29
         targetSdk = 36
-        versionCode = 17
-        versionName = "0.0.2"
+        versionCode = 18
+        versionName = "0.0.3"
+    }
+
+    // Command center lives only in the admin edition; fleet phones ship a
+    // minimal provisioning screen with no command-center UI or peer registry.
+    flavorDimensions += "edition"
+    productFlavors {
+        create("admin") {
+            dimension = "edition"
+            applicationId = "com.mit.ytlauncher"
+        }
+        create("fleet") {
+            dimension = "edition"
+            applicationId = "com.mit.ytlauncher.fleet"
+        }
+    }
+
+    buildFeatures {
+        buildConfig = true
     }
 
     signingConfigs {

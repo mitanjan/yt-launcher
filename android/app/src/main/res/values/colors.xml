@@ -1,17 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- Kept for the adaptive launcher icon. -->
     <color name="ic_launcher_background">#071A10</color>
 
-    <color name="md_primary">#1F8F5F</color>
-    <color name="md_on_primary">#FFFFFF</color>
-    <color name="md_primary_container">#DCEFE6</color>
-    <color name="md_surface">#F7FAF8</color>
-    <color name="md_surface_container">#FFFFFF</color>
-    <color name="md_on_surface">#18211C</color>
-    <color name="md_on_surface_variant">#5C6A63</color>
-    <color name="md_outline">#D6E2DB</color>
-    <color name="md_success">#1E7A4C</color>
-    <color name="md_success_container">#E7F5EE</color>
-    <color name="md_error">#BA1A1A</color>
-    <color name="md_error_container">#FBEAEA</color>
+    <!-- Command center palette -->
+    <color name="bg_base">#050705</color>
+    <color name="bg_panel">#0A100C</color>
+    <color name="bg_elevated">#0D150F</color>
+    <color name="bg_accent_soft">#0B2413</color>
+    <color name="accent">#00FF41</color>
+    <color name="accent_dim">#008F11</color>
+    <color name="accent_border">#1E5E32</color>
+    <color name="text_primary">#D5E5D8</color>
+    <color name="text_secondary">#718078</color>
+    <color name="border">#14251A</color>
+    <color name="warning">#C9A227</color>
+    <color name="warning_soft">#241E0B</color>
+    <color name="error">#C44B4B</color>
+    <color name="error_soft">#261010</color>
 </resources>

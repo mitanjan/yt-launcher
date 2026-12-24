@@ -3,7 +3,14 @@
 
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <!-- Documented Android 10+ background-activity-launch exemption for remote
+         commands. No overlay window is ever drawn by this app. -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <!-- Needed on Android 11+ to resolve/query the YouTube app. -->
     <queries>
@@ -18,38 +25,20 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.YouTubeLauncher">
 
-        <activity
-            android:name=".MainActivity"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity>
-
-        <!-- Fullscreen player shown over the lock screen when a manual or
-             remote command arrives while a secure keyguard is up. -->
-        <activity
-            android:name=".PlayerActivity"
-            android:exported="false"
-            android:launchMode="singleTop"
-            android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen" />
-
-        <!-- The accessibility service is what allows launching YouTube from the
-             background: a system-bound AccessibilityService is exempt from the
-             background-activity-start restrictions introduced in Android 10. -->
+        <!-- Polls this phone's Telegram bot and opens videos in the real
+             YouTube app on explicit commands. -->
         <service
-            android:name=".AutoPlayService"
-            android:exported="true"
-            android:label="@string/a11y_label"
-            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            android:name=".ControlService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+
+        <receiver
+            android:name=".BootCompletedReceiver"
+            android:exported="false">
             <intent-filter>
-                <action android:name="android.accessibilityservice.AccessibilityService" />
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
             </intent-filter>
-            <meta-data
-                android:name="android.accessibilityservice"
-                android:resource="@xml/accessibility_config" />
-        </service>
+        </receiver>
 
         <!-- Receives PackageInstaller status for the one-tap in-app update. -->
         <activity
