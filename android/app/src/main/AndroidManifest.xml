@@ -40,6 +40,14 @@
             </intent-filter>
         </receiver>
 
+        <!-- Invisible bridge for dismissing the keyguard and opening YouTube
+             on a locked fleet phone. Not exported. -->
+        <activity
+            android:name=".PlaybackBridgeActivity"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
         <!-- Receives PackageInstaller status for the one-tap in-app update. -->
         <activity
             android:name=".UpdateStatusActivity"

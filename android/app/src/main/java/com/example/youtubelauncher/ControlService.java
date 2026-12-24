@@ -23,7 +23,6 @@ import android.os.PowerManager;
 import android.os.SystemClock;
 import android.provider.Settings;
 import android.util.Log;
-import android.view.WindowManager;
 
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
@@ -699,42 +698,80 @@ public class ControlService extends Service {
         return null;
     }
 
-    /** Opens the exact video in the real YouTube app (real watch view). */
+    /** Hands the video to the keyguard-aware bridge, then to the YouTube app. */
     private void launchVideo(String videoId) {
         if (!canLaunchInBackground(this)) {
             EventStore.record(this, EventStore.WARN, "Background launch permission",
-                    "Allow \"Display over other apps\" so commands can open YouTube");
-        }
-        KeyguardManager keyguard = getSystemService(KeyguardManager.class);
-        boolean locked = keyguard != null && keyguard.isKeyguardLocked();
-        boolean launched = launch(this, videoId);
-        if (launched) {
-            lastVideoId = videoId;
-            EventStore.record(this, EventStore.SUCCESS, "Opened YouTube video",
-                    videoId + (locked ? " (keyguard locked)" : ""));
-            requestHeartbeat();
-        } else {
-            EventStore.record(this, EventStore.ERROR, "Playback failed",
-                    "Neither YouTube nor a browser could open " + videoId);
+                    "Allow \"Display over other apps\" so locked commands can open YouTube");
             releaseScreenLock();
+            return;
+        }
+        wakeScreen();
+        Intent bridge = new Intent(this, PlaybackBridgeActivity.class)
+                .putExtra(PlaybackBridgeActivity.EXTRA_VIDEO_ID, videoId)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION);
+        try {
+            startActivity(bridge);
+        } catch (Exception e) {
+            Log.w(TAG, "Could not start playback bridge: " + e.getMessage());
+            recordPlaybackFailed(this, videoId);
         }
     }
 
     /** Fallback: real in-app YouTube search results, no synthetic playback. */
     private void openSearchResults(String query) {
+        if (!canLaunchInBackground(this)) {
+            EventStore.record(this, EventStore.WARN, "Background launch permission",
+                    "Allow \"Display over other apps\" so locked commands can open YouTube");
+            releaseScreenLock();
+            return;
+        }
+        wakeScreen();
+        Intent bridge = new Intent(this, PlaybackBridgeActivity.class)
+                .putExtra(PlaybackBridgeActivity.EXTRA_QUERY, query)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION);
+        try {
+            startActivity(bridge);
+        } catch (Exception e) {
+            Log.w(TAG, "Could not start search bridge: " + e.getMessage());
+            EventStore.record(this, EventStore.ERROR, "Search failed",
+                    "Could not open YouTube search (" + e.getMessage() + ")");
+            releaseScreenLock();
+        }
+    }
+
+    /** Called only after the YouTube app has actually received the video. */
+    static void recordPlaybackLaunched(Context context, String videoId, boolean wasLocked) {
+        lastVideoId = videoId;
+        EventStore.record(context, EventStore.SUCCESS, "Opened YouTube video",
+                videoId + (wasLocked ? " (after unlock)" : ""));
+        ControlService service = instance;
+        if (service != null) {
+            service.requestHeartbeat();
+        }
+    }
+
+    static void recordPlaybackFailed(Context context, String videoId) {
+        EventStore.record(context, EventStore.ERROR, "Playback failed",
+                "Neither YouTube nor a browser could open " + videoId);
+        ControlService service = instance;
+        if (service != null) {
+            service.releaseScreenLock();
+        }
+    }
+
+    /** Opens YouTube's own in-app search screen from the foreground bridge. */
+    static boolean openSearch(Context context, String query) {
         Intent search = new Intent(Intent.ACTION_SEARCH)
                 .putExtra(EXTRA_QUERY, query)
                 .setPackage(YOUTUBE_PACKAGE)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
-                        | WindowManager.LayoutParams.FLAG_DISMISS_KEYGUARD);
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         try {
-            startActivity(search);
-            EventStore.record(this, EventStore.WARN, "Search results opened",
-                    "Could not resolve a video id for \"" + query + "\"");
+            context.startActivity(search);
+            return true;
         } catch (ActivityNotFoundException e) {
-            EventStore.record(this, EventStore.ERROR, "Search failed",
-                    "YouTube app not installed");
-            releaseScreenLock();
+            Log.w(TAG, "YouTube app not installed for search");
+            return false;
         }
     }
 
@@ -799,8 +836,7 @@ public class ControlService extends Service {
         }
         Intent appIntent = new Intent(Intent.ACTION_VIEW, Uri.parse(APP_SCHEME + videoId))
                 .setPackage(YOUTUBE_PACKAGE)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
-                        | WindowManager.LayoutParams.FLAG_DISMISS_KEYGUARD);
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         try {
             context.startActivity(appIntent);
             Log.i(TAG, "Launched YouTube app for " + videoId);

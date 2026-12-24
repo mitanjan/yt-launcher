@@ -5,10 +5,10 @@ Gradle project with two product flavors:
 - `admin` → `com.mit.ytlauncher`, launches `MainActivity` (command center)
 - `fleet` → `com.mit.ytlauncher.fleet`, launches `FleetActivity` (minimal setup)
 
-Shared code lives in `app/src/main`: `ControlService`, `TelegramClient`,
-`TelegramConfig`, `Telemetry`, `PeerTelemetryStore`, `EventStore`, `FleetState`,
-`UpdateChecker`, `UpdateInstaller`, `PlayCommandReceiver`,
-`BootCompletedReceiver`.
+Shared code lives in `app/src/main`: `ControlService`, `PlaybackBridgeActivity`,
+`TelegramClient`, `TelegramConfig`, `Telemetry`, `PeerTelemetryStore`,
+`EventStore`, `FleetState`, `UpdateChecker`, `UpdateInstaller`,
+`PlayCommandReceiver`, `BootCompletedReceiver`.
 
 Playback happens only on an explicit button press or Telegram command — there
 is **no idle trigger**, no accessibility service and no WebView player. Exact

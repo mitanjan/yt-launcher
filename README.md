@@ -59,8 +59,8 @@ apps"); the app requests that permission once and **never draws an overlay**.
    poller via Bot API `setMySettings`; nothing to type in @BotFather.
 4. Get your numeric user id from [@userinfobot](https://t.me/userinfobot).
 5. Install the right APK per phone:
-   - Admin: `https://github.com/mitanjan/yt-launcher/releases/download/0.0.5/app-admin-release.apk`
-   - Fleet: `https://github.com/mitanjan/yt-launcher/releases/download/0.0.5/app-fleet-release.apk`
+   - Admin: `https://github.com/mitanjan/yt-launcher/releases/download/0.0.6/app-admin-release.apk`
+   - Fleet: `https://github.com/mitanjan/yt-launcher/releases/download/0.0.6/app-fleet-release.apk`
 
    Or build/install over adb:
    ```bash
@@ -88,6 +88,17 @@ apps"); the app requests that permission once and **never draws an overlay**.
 
 Only the numeric user ids you configured can command the fleet. Messages from
 other bots are ignored as commands, so devices cannot trigger each other.
+
+### Locked fleet phones
+
+Keep **Display over other apps** granted on every fleet phone (the app shows
+`BACKGROUND LAUNCH: GRANTED` in telemetry). On a command, a short-lived
+invisible bridge wakes the screen and dismisses a swipe/unsecured keyguard
+before handing the video to the real YouTube app. On a phone with a PIN,
+pattern or biometric keyguard, Android requires the user to unlock once; the
+video opens automatically as soon as the unlock succeeds. No accessibility
+service or overlay window is used, and playback is only reported as opened
+after YouTube actually receives the video intent.
 
 ## Peer telemetry using only Telegram
 

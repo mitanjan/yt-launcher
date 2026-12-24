@@ -14,8 +14,8 @@ android {
         applicationId = "com.mit.ytlauncher"
         minSdk = 29
         targetSdk = 36
-        versionCode = 20
-        versionName = "0.0.5"
+        versionCode = 21
+        versionName = "0.0.6"
     }
 
     // Command center lives only in the admin edition; fleet phones ship a
