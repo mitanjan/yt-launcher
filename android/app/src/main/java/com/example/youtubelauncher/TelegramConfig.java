@@ -13,6 +13,9 @@ import java.util.Set;
  * Each phone uses its own BotFather token, so every device has an independent
  * getUpdates queue. All device bots live in one private Telegram group; the
  * owner posts commands there and each bot reads only its own updates.
+ *
+ * Heartbeats travel over the same group using Telegram's Bot-to-Bot
+ * Communication Mode, so no other transport or backend is ever needed.
  */
 final class TelegramConfig {
 
@@ -23,6 +26,10 @@ final class TelegramConfig {
     static final String KEY_INTERVAL = "interval_s";
     static final String KEY_OFFSET = "telegram_offset";
     static final String KEY_USERNAME = "bot_username";
+    static final String KEY_BOT_ID = "bot_id";
+    static final String KEY_GROUP_CHAT_ID = "group_chat_id";
+    static final String KEY_SETTINGS_APPLIED = "settings_applied";
+    static final String KEY_HEARTBEAT_MSG_ID = "heartbeat_message_id";
 
     private TelegramConfig() {
     }
@@ -81,12 +88,66 @@ final class TelegramConfig {
         return value == null ? "" : value.trim();
     }
 
+    /** Numeric Telegram id of this phone's bot, from getMe. */
+    static long botId(Context context) {
+        return prefs(context).getLong(KEY_BOT_ID, 0L);
+    }
+
+    static void saveBotInfo(Context context, long botId, String username) {
+        SharedPreferences.Editor editor = prefs(context).edit();
+        if (botId > 0L) {
+            editor.putLong(KEY_BOT_ID, botId);
+        }
+        if (username != null && !username.isEmpty()) {
+            editor.putString(KEY_USERNAME, cleanUsername(username));
+        }
+        editor.apply();
+    }
+
     static void saveBotUsername(Context context, String username) {
-        String value = username == null ? "" : username.trim();
+        String value = username == null ? "" : cleanUsername(username);
+        prefs(context).edit().putString(KEY_USERNAME, value).apply();
+    }
+
+    private static String cleanUsername(String username) {
+        String value = username.trim();
         while (value.startsWith("@")) {
             value = value.substring(1);
         }
-        prefs(context).edit().putString(KEY_USERNAME, value).apply();
+        return value;
+    }
+
+    /** The private fleet group where heartbeats are published and received. */
+    static long groupChatId(Context context) {
+        return prefs(context).getLong(KEY_GROUP_CHAT_ID, 0L);
+    }
+
+    static void saveGroupChatId(Context context, long chatId) {
+        if (chatId == 0L) {
+            return;
+        }
+        SharedPreferences.Editor editor = prefs(context).edit().putLong(KEY_GROUP_CHAT_ID, chatId);
+        if (prefs(context).getLong(KEY_GROUP_CHAT_ID, 0L) != chatId) {
+            // A different group means our previous heartbeat message id is stale.
+            editor.remove(KEY_HEARTBEAT_MSG_ID);
+        }
+        editor.apply();
+    }
+
+    static long heartbeatMessageId(Context context) {
+        return prefs(context).getLong(KEY_HEARTBEAT_MSG_ID, 0L);
+    }
+
+    static void saveHeartbeatMessageId(Context context, long messageId) {
+        prefs(context).edit().putLong(KEY_HEARTBEAT_MSG_ID, Math.max(0L, messageId)).apply();
+    }
+
+    static boolean settingsApplied(Context context) {
+        return prefs(context).getBoolean(KEY_SETTINGS_APPLIED, false);
+    }
+
+    static void saveSettingsApplied(Context context, boolean applied) {
+        prefs(context).edit().putBoolean(KEY_SETTINGS_APPLIED, applied).apply();
     }
 
     static long updateOffset(Context context) {
@@ -109,14 +170,21 @@ final class TelegramConfig {
         } catch (Exception e) {
             seconds = 15;
         }
-        // A new token belongs to a different bot: start its update stream over.
-        prefs(context).edit()
+        boolean changedBot = !token.trim().equals(token(context));
+        SharedPreferences.Editor editor = prefs(context).edit()
                 .putString(KEY_TOKEN, token.trim())
                 .putString(KEY_DEVICE, device.trim())
                 .putString(KEY_USERS, allowedUsers.trim())
-                .putInt(KEY_INTERVAL, Math.max(5, Math.min(300, seconds)))
-                .putLong(KEY_OFFSET, 0L)
-                .putString(KEY_USERNAME, "")
-                .apply();
+                .putInt(KEY_INTERVAL, Math.max(5, Math.min(300, seconds)));
+        // A new token belongs to a different bot: forget its learned identity.
+        if (changedBot) {
+            editor.putLong(KEY_OFFSET, 0L)
+                    .putString(KEY_USERNAME, "")
+                    .remove(KEY_BOT_ID)
+                    .remove(KEY_SETTINGS_APPLIED)
+                    .remove(KEY_HEARTBEAT_MSG_ID)
+                    .remove(KEY_GROUP_CHAT_ID);
+        }
+        editor.apply();
     }
 }

@@ -35,6 +35,7 @@ public class MainActivity extends Activity implements UpdateAction.Host {
     private final Runnable tick = new Runnable() {
         @Override
         public void run() {
+            PeerTelemetryStore.updateFreshness(MainActivity.this);
             refreshTopBar();
             if (!hasFocusedInput()) {
                 render(current, true);
@@ -66,6 +67,7 @@ public class MainActivity extends Activity implements UpdateAction.Host {
         updateStatus = UpdateInstaller.lastMessage != null && !UpdateInstaller.lastMessage.isEmpty()
                 ? UpdateInstaller.lastMessage
                 : "Current version: " + versionLabel();
+        PeerTelemetryStore.updateFreshness(this);
         render(TAB_OVERVIEW, false);
     }
 
@@ -156,6 +158,7 @@ public class MainActivity extends Activity implements UpdateAction.Host {
     }
 
     void refresh() {
+        PeerTelemetryStore.updateFreshness(this);
         refreshTopBar();
         if (!hasFocusedInput()) {
             render(current, false);
@@ -221,16 +224,41 @@ public class MainActivity extends Activity implements UpdateAction.Host {
         refresh();
     }
 
+    void saveTelemetryGroup(String rawChatId) {
+        long chatId;
+        try {
+            chatId = Long.parseLong(rawChatId.trim());
+        } catch (NumberFormatException e) {
+            toast("Enter a numeric Telegram group chat ID");
+            return;
+        }
+        if (chatId == 0L) {
+            TelegramConfig.saveGroupChatId(this, 0L);
+            toast("Group ID cleared — it will be learned from group messages");
+        } else {
+            TelegramConfig.saveGroupChatId(this, chatId);
+            EventStore.record(this, EventStore.SUCCESS, "Telemetry group set",
+                    "Group " + chatId + " · peer heartbeats via Telegram");
+            toast("Telemetry group saved");
+        }
+        refresh();
+    }
+
     void testBotToken(String token) {
         if (token.isEmpty()) {
             toast("Enter this phone's bot token first");
             return;
         }
         toast("Verifying token...");
-        TelegramClient.testAsync(token, result -> {
-            if (result.startsWith("Connected as @")) {
-                TelegramConfig.saveBotUsername(this, result.substring("Connected as @".length()));
+        TelegramClient.testAsync(token, (info, result, settingsApplied) -> {
+            if (info.id > 0L) {
+                TelegramConfig.saveBotInfo(this, info.id, info.username);
+                TelegramConfig.saveSettingsApplied(this, settingsApplied);
                 EventStore.record(this, EventStore.SUCCESS, "Bot token verified", result);
+                ControlService service = ControlService.getInstance();
+                if (service != null) {
+                    service.requestHeartbeat();
+                }
             } else {
                 EventStore.record(this, EventStore.ERROR, "Bot token check failed", result);
             }

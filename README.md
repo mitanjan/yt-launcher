@@ -53,12 +53,14 @@ apps"); the app requests that permission once and **never draws an overlay**.
 1. **Create one bot per phone** with [@BotFather](https://t.me/BotFather):
    `/newbot` → name → username → copy the token.
 2. **Create a private Telegram group** and add every device bot.
-3. For each bot, tell @BotFather `/setprivacy` → **Disable**, then remove and
-   re-add it to the group. (Otherwise bots only see commands addressed to them.)
+3. **Make every bot a group admin** (Telegram's requirement for bots to receive
+   ordinary messages from other bots). Bot-to-Bot Communication Mode and group
+   privacy mode are switched on automatically by the app's **Verify Token** /
+   poller via Bot API `setMySettings`; nothing to type in @BotFather.
 4. Get your numeric user id from [@userinfobot](https://t.me/userinfobot).
 5. Install the right APK per phone:
-   - Admin: `https://github.com/mitanjan/yt-launcher/releases/download/0.0.3/app-admin-release.apk`
-   - Fleet: `https://github.com/mitanjan/yt-launcher/releases/download/0.0.3/app-fleet-release.apk`
+   - Admin: `https://github.com/mitanjan/yt-launcher/releases/download/0.0.4/app-admin-release.apk`
+   - Fleet: `https://github.com/mitanjan/yt-launcher/releases/download/0.0.4/app-fleet-release.apk`
 
    Or build/install over adb:
    ```bash
@@ -67,10 +69,12 @@ apps"); the app requests that permission once and **never draws an overlay**.
    ```
 6. In the app, grant **Display over other apps**, then enter **that phone's bot
    token**, a friendly device id (e.g. `pixel6a-1`), your allowed numeric user
-   id(s), and tap **Save** / **Verify Token**. On the admin phone the
-   **Overview**, **Devices** and **Activity** tabs show real local state; peer
-   ids can be registered under **Devices** for `/play -d` reference.
-7. Post commands in the group:
+   id(s), and tap **Save** / **Verify Token**. The Verify Token toast shows that
+   phone's **numeric Bot ID** — you need each peer's Bot ID on the admin phone.
+7. On the admin phone, open **Devices → + Register Device & Bot ID** and enter
+   each peer's device ID and numeric Bot ID. Only heartbeats whose Telegram
+   sender ID matches that exact binding are accepted.
+8. Post commands in the group:
    ```
    /play factorio livestream mitanjan
    /play https://youtu.be/RHEzdwlD-Ns
@@ -80,7 +84,31 @@ apps"); the app requests that permission once and **never draws an overlay**.
    ```
 
 Only the numeric user ids you configured can command the fleet. Messages from
-other bots are ignored, so devices cannot trigger each other.
+other bots are ignored as commands, so devices cannot trigger each other.
+
+## Peer telemetry using only Telegram
+
+Every bot publishes a compact, silent `YTLAUNCHER-TELEMETRY v1 {...}` heartbeat
+into the same private Telegram group about once a minute (and after a playback,
+poll error or network change), deleting its previous heartbeat message so the
+chat stays clean. The admin bot reads those messages in its existing
+`getUpdates` poll and caches them locally on the admin phone — there is still
+no backend, relay or shared database.
+
+- **Trust**: the Telegram `from.id` of the bot message and the `botId` inside
+  the payload must both equal the numeric Bot ID registered for that device ID,
+  and the message must come from the learned private group. Reordered/duplicate
+  and rapid-fire updates are dropped.
+- **Honest state**: a peer with no heartbeat is `UNOBSERVED`, a heartbeat older
+  than 3 minutes is `OFFLINE`, a fresh heartbeat with a poll error is `ERROR`,
+  missing permissions/config is `STANDBY`, otherwise `ONLINE`. Heartbeat age is
+  always shown; nothing is invented.
+- **Reported only**: device ID, bot ID, app version, model, Android version,
+  battery/charging, network, uptime, control service, background-launch grant,
+  Telegram config, allowed-user count, poll interval/age/error, last command,
+  last video id, keyguard state and YouTube installation.
+- **Group chat ID** is learned automatically from group messages; Settings has
+  an optional manual override.
 
 ## Download & updates
 

@@ -1,7 +1,7 @@
 {
-  "versionCode": 18,
-  "versionName": "0.0.3",
-  "apkUrl": "https://github.com/mitanjan/yt-launcher/releases/download/0.0.3/app-admin-release.apk",
-  "fleetApkUrl": "https://github.com/mitanjan/yt-launcher/releases/download/0.0.3/app-fleet-release.apk",
-  "notes": "Accessibility removed. Real YouTube-app playback via intents. Separate admin command center and minimal fleet node editions."
+  "versionCode": 19,
+  "versionName": "0.0.4",
+  "apkUrl": "https://github.com/mitanjan/yt-launcher/releases/download/0.0.4/app-admin-release.apk",
+  "fleetApkUrl": "https://github.com/mitanjan/yt-launcher/releases/download/0.0.4/app-fleet-release.apk",
+  "notes": "Real peer telemetry via Telegram group heartbeats with Bot-to-Bot Communication Mode and explicit numeric Bot ID bindings."
 }

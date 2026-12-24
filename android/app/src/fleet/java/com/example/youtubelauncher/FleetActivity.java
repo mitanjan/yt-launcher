@@ -80,11 +80,22 @@ public class FleetActivity extends Activity implements UpdateAction.Host {
         EditText users = field(root, "ALLOWED USER IDS", TelegramConfig.allowedUsersRaw(this));
         EditText interval = field(root, "POLL INTERVAL (S)",
                 String.valueOf(TelegramConfig.pollIntervalSeconds(this)));
+        EditText group = field(root, "TELEMETRY GROUP ID (OPTIONAL, AUTO-LEARNED)",
+                TelegramConfig.groupChatId(this) == 0
+                        ? "" : String.valueOf(TelegramConfig.groupChatId(this)));
 
         LinearLayout row = new LinearLayout(this);
         Button save = button("Save", true);
         save.setOnClickListener(v -> {
             TelegramConfig.save(this, text(token), text(device), text(users), text(interval));
+            try {
+                long groupId = Long.parseLong(text(group));
+                if (groupId != 0L) {
+                    TelegramConfig.saveGroupChatId(this, groupId);
+                }
+            } catch (NumberFormatException ignored) {
+                // Auto-learn from the group instead.
+            }
             EventStore.record(this, EventStore.SUCCESS, "Configuration saved",
                     "Device " + TelegramConfig.deviceId(this));
             Toast.makeText(this, "Configuration saved", Toast.LENGTH_SHORT).show();
@@ -97,11 +108,15 @@ public class FleetActivity extends Activity implements UpdateAction.Host {
                 Toast.makeText(this, "Enter the bot token first", Toast.LENGTH_LONG).show();
                 return;
             }
-            TelegramClient.testAsync(value, result -> {
-                if (result.startsWith("Connected as @")) {
-                    TelegramConfig.saveBotUsername(this,
-                            result.substring("Connected as @".length()));
+            TelegramClient.testAsync(value, (info, result, settingsApplied) -> {
+                if (info.id > 0L) {
+                    TelegramConfig.saveBotInfo(this, info.id, info.username);
+                    TelegramConfig.saveSettingsApplied(this, settingsApplied);
                     EventStore.record(this, EventStore.SUCCESS, "Bot token verified", result);
+                    ControlService service = ControlService.getInstance();
+                    if (service != null) {
+                        service.requestHeartbeat();
+                    }
                 } else {
                     EventStore.record(this, EventStore.ERROR, "Bot token check failed", result);
                 }
@@ -177,6 +192,10 @@ public class FleetActivity extends Activity implements UpdateAction.Host {
                 + "Background launch: " + (n.backgroundLaunchAllowed
                         ? "GRANTED" : "NOT GRANTED") + "\n"
                 + "Telegram channel: " + (n.telegramConfigured ? "LINKED" : "NOT CONFIGURED") + "\n"
+                + "Bot ID: " + (TelegramConfig.botId(this) > 0
+                        ? TelegramConfig.botId(this) : "not verified") + "\n"
+                + "Telemetry group: " + (TelegramConfig.groupChatId(this) == 0
+                        ? "not learned" : String.valueOf(TelegramConfig.groupChatId(this))) + "\n"
                 + "YouTube: " + (n.youtubeInstalled ? "INSTALLED" : "NOT INSTALLED") + "\n"
                 + "Version: " + n.appVersion + " (" + n.appVersionCode + ")");
         onUpdateStatus(currentUpdateStatus);

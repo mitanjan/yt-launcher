@@ -49,13 +49,90 @@ final class DeviceDetailScreen {
         root.addView(sub, DevicesScreen.topParams(c, 4));
 
         if (!local) {
+            long now = System.currentTimeMillis();
+            PeerTelemetryStore.Entry entry = PeerTelemetryStore.get(c, id);
+            int state = PeerTelemetryStore.health(c, id, now);
+            long botId = FleetState.peerBotId(c, id);
+
+            LinearLayout statusStrip = new LinearLayout(c);
+            statusStrip.setOrientation(LinearLayout.HORIZONTAL);
+            statusStrip.setGravity(Gravity.CENTER_VERTICAL);
+            statusStrip.setBackgroundResource(R.drawable.bg_panel);
+            statusStrip.setPadding(Ui.dp(c, 12), Ui.dp(c, 10), Ui.dp(c, 12), Ui.dp(c, 10));
+            View dot = new View(c);
+            Ui.setStatusDot(dot, state);
+            statusStrip.addView(dot, new LinearLayout.LayoutParams(Ui.dp(c, 8), Ui.dp(c, 8)));
+            TextView status = new TextView(c);
+            status.setTextAppearance(R.style.CommandLabel);
+            status.setText(FleetState.healthLabel(state));
+            status.setTextColor(c.getResources().getColor(FleetState.healthColor(state)));
+            LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(
+                    0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+            sp.leftMargin = Ui.dp(c, 10);
+            statusStrip.addView(status, sp);
+            TextView hbAge = new TextView(c);
+            hbAge.setTextAppearance(R.style.CommandLabel);
+            hbAge.setTextSize(10);
+            hbAge.setText(entry == null ? "no heartbeat" : FleetState.age(entry.receivedAtMs, now));
+            statusStrip.addView(hbAge);
+            root.addView(statusStrip, DevicesScreen.topParams(c, 12));
+
             root.addView(Ui.section(c, "NODE INFORMATION"));
             LinearLayout info = Ui.panel(c, "REGISTRY ENTRY");
             info.addView(Ui.infoRow(c, "DEVICE ID", id));
-            info.addView(Ui.infoRow(c, "TYPE", "External Telegram node"));
-            info.addView(Ui.infoRow(c, "TELEMETRY", "Unavailable — no shared backend"));
+            info.addView(Ui.infoRow(c, "BOT ID", botId > 0 ? String.valueOf(botId) : "NOT SET"));
             info.addView(Ui.infoRow(c, "TARGET", "/play -d " + id));
+            info.addView(Ui.infoRow(c, "HEARTBEAT", entry == null
+                    ? "NEVER RECEIVED" : FleetState.age(entry.receivedAtMs, now)));
             root.addView(info, DevicesScreen.topParams(c, 4));
+
+            if (entry == null) {
+                LinearLayout empty = Ui.panel(c, "UNOBSERVED");
+                TextView hint = new TextView(c);
+                hint.setTextAppearance(R.style.CommandBody);
+                hint.setText(botId > 0
+                        ? "No signed heartbeat from bot " + botId + " yet. Keep "
+                                + "Bot-to-Bot Communication Mode and group admin enabled, "
+                                + "then wait for the next ~60s heartbeat."
+                        : "Bind this device's numeric Bot ID in Devices to accept its "
+                                + "heartbeats. Verify Token on the peer shows its Bot ID.");
+                empty.addView(hint);
+                root.addView(empty, DevicesScreen.topParams(c, 10));
+            } else {
+                Telemetry.Payload p = entry.data;
+                root.addView(Ui.section(c, "REPORTED BY PEER"));
+                LinearLayout hardware = Ui.panel(c, "HARDWARE & SOFTWARE");
+                hardware.addView(Ui.infoRow(c, "MODEL", blank(p.model)));
+                hardware.addView(Ui.infoRow(c, "ANDROID", blank(p.android)));
+                hardware.addView(Ui.infoRow(c, "APP VERSION", p.versionCode > 0
+                        ? blank(p.versionName) + " (" + p.versionCode + ")" : "—"));
+                hardware.addView(Ui.infoRow(c, "UPTIME", FleetState.uptime(p.uptimeSeconds)));
+                hardware.addView(Ui.infoRow(c, "BATTERY", p.battery < 0 ? "—"
+                        : p.battery + "%" + (p.charging ? " (charging)" : "")));
+                hardware.addView(Ui.infoRow(c, "NETWORK", blank(p.network)));
+                root.addView(hardware, DevicesScreen.topParams(c, 4));
+
+                LinearLayout control = Ui.panel(c, "CONTROL CHANNEL");
+                control.addView(Ui.infoRow(c, "SERVICE", p.serviceRunning ? "RUNNING" : "STOPPED"));
+                control.addView(Ui.infoRow(c, "BACKGROUND LAUNCH",
+                        p.backgroundLaunchAllowed ? "GRANTED" : "NOT GRANTED"));
+                control.addView(Ui.infoRow(c, "TELEGRAM", p.telegramConfigured
+                        ? "LINKED · " + p.allowedUsers + " allowed user(s)" : "NOT CONFIGURED"));
+                control.addView(Ui.infoRow(c, "POLL INTERVAL", p.pollInterval + "s"));
+                control.addView(Ui.infoRow(c, "LAST POLL", p.lastPollAgeS < 0 ? "never"
+                        : FleetState.age(System.currentTimeMillis()
+                                - p.lastPollAgeS * 1000L, System.currentTimeMillis())));
+                control.addView(Ui.infoRow(c, "POLL ERROR", blank(p.lastPollError)));
+                root.addView(control, DevicesScreen.topParams(c, 10));
+
+                LinearLayout playback = Ui.panel(c, "PLAYBACK STATE");
+                playback.addView(Ui.infoRow(c, "KEYGUARD", p.screenLocked ? "LOCKED" : "UNLOCKED"));
+                playback.addView(Ui.infoRow(c, "YOUTUBE",
+                        p.youtubeInstalled ? "INSTALLED" : "NOT INSTALLED"));
+                playback.addView(Ui.infoRow(c, "LAST COMMAND", blank(p.lastCommand)));
+                playback.addView(Ui.infoRow(c, "LAST VIDEO", blank(p.lastVideoId)));
+                root.addView(playback, DevicesScreen.topParams(c, 10));
+            }
 
             root.addView(Ui.section(c, "MANAGEMENT ACTIONS"));
             Button remove = new Button(c);
@@ -189,6 +266,10 @@ final class DeviceDetailScreen {
 
         root.addView(actions);
         return scroll;
+    }
+
+    private static String blank(String value) {
+        return value == null || value.isEmpty() ? "—" : value;
     }
 
     private static void confirmRemove(MainActivity host, String id) {

@@ -6,8 +6,9 @@ Gradle project with two product flavors:
 - `fleet` → `com.mit.ytlauncher.fleet`, launches `FleetActivity` (minimal setup)
 
 Shared code lives in `app/src/main`: `ControlService`, `TelegramClient`,
-`TelegramConfig`, `EventStore`, `FleetState`, `UpdateChecker`, `UpdateInstaller`,
-`PlayCommandReceiver`, `BootCompletedReceiver`.
+`TelegramConfig`, `Telemetry`, `PeerTelemetryStore`, `EventStore`, `FleetState`,
+`UpdateChecker`, `UpdateInstaller`, `PlayCommandReceiver`,
+`BootCompletedReceiver`.
 
 Playback happens only on an explicit button press or Telegram command — there
 is **no idle trigger**, no accessibility service and no WebView player. Exact
@@ -20,15 +21,16 @@ it the same way, falling back to YouTube's real in-app `ACTION_SEARCH` screen.
 Four tabs — **Overview**, **Devices**, **Activity**, **Settings** — show only
 real, locally observable state:
 
-- **Overview:** local node status, numerical indicators, distribution bar and
-  Telegram-relay topology for this phone and registered peer ids.
+- **Overview:** local node status, real local + peer counts, distribution bar
+  and Telegram group topology colored by fresh signed peer heartbeats.
 - **Devices:** the directly observable local node (model, Android version,
-  battery, network, last poll, last launched video) plus a local registry of
-  other phones' device ids for `/play -d` targeting. Peers show `UNOBSERVED`.
-- **Activity:** chronological feed of real local events (commands, connection
-  state, config changes, update results), stored on this device only.
-- **Settings:** Telegram config, token verification, manual playback,
-  permissions, one-tap updates and command reference.
+  battery, network, last poll, last launched video) plus peer cards built from
+  Telegram heartbeats. Register each peer's device ID and numeric Bot ID here.
+- **Activity:** chronological feed of real local events and peer state changes
+  (commands, connection state, heartbeats, config changes, update results).
+- **Settings:** Telegram config, token verification (shows this bot's numeric
+  ID), the learned/optional telemetry group ID, manual playback, permissions,
+  one-tap updates and command reference.
 
 Fleet phones do not include any of these screens. Their single `FleetActivity`
 shows node status, the background-launch permission, Telegram config, manual
@@ -48,7 +50,7 @@ You post commands in one private Telegram group
         ├─ device bot 2 ──getUpdates──▶ phone 2 app
         └─ device bot N ──getUpdates──▶ phone N app
 
-Each phone ──sendMessage──▶ group (status / help replies)
+Each phone ──sendMessage──▶ group (status / help replies / silent heartbeats)
 ```
 
 Every bot token has its own `getUpdates` offset, so phones cannot consume each
@@ -60,9 +62,13 @@ other's commands. Phones make only **outbound HTTPS** requests to
 1. [@BotFather](https://t.me/BotFather) → `/newbot`, choose a name and
    username, and copy the token. Repeat for every phone.
 2. Create a private group and add all device bots.
-3. For each bot, message @BotFather `/setprivacy` → **Disable**, then remove
-   and re-add the bot to the group.
+3. **Make every bot a group admin** (required by Telegram for bots to receive
+   ordinary messages from other bots).
 4. Get your numeric user id from [@userinfobot](https://t.me/userinfobot).
+
+Bot-to-Bot Communication Mode and disabled group privacy mode are switched on
+automatically by the app via `setMySettings` (`can_communicate_with_bots=true`,
+`can_read_all_group_messages=true`) on Verify Token and poller startup.
 
 ### 2. Configure each phone
 
@@ -73,9 +79,13 @@ Open the app, grant **Display over other apps**, then fill in:
 - **Allowed Telegram user ids** — comma-separated numeric ids. Empty allows nobody.
 - **Poll interval** — default 15 s, minimum 5 s.
 
-Tap **Save**, then **Verify Token** (calls Telegram `getMe`). Send `/status` in
-Telegram to get a status reply in that chat. Saving a new token resets that
-bot's update offset to the beginning.
+Tap **Save**, then **Verify Token** (calls Telegram `getMe`, enables the
+telemetry settings, and shows this bot's numeric Bot ID). Send `/status` in
+Telegram to get a status reply in that chat. Saving a different token resets
+that bot's update offset to the beginning.
+
+On the admin phone, open **Devices → + Register Device & Bot ID** and bind
+each peer's device ID to the numeric Bot ID shown by that peer's Verify Token.
 
 `PlayCommandReceiver` is non-exported (only this app can call it). For adb/MDM
 provisioning without UI interaction:
@@ -108,8 +118,26 @@ Status replies look like:
 STATUS pixel6a-1 | last cmd: RHEzdwlD-Ns (14s ago) | last poll: 3s ago | ok | background launch: granted
 ```
 
-Messages from bots and from user ids outside the allowlist are ignored. A
-target that does not match the phone's device id is ignored (except `all`).
+Messages from bots are never treated as commands; only allowlisted user ids
+can command the fleet. A target that does not match the phone's device id is
+ignored (except `all`).
+
+### Peer telemetry over Telegram
+
+Each bot posts a silent `YTLAUNCHER-TELEMETRY v1 {...}` heartbeat into the
+private group about every minute (plus after a playback, poll error or network
+change) and deletes its previous heartbeat message. The admin bot reads these
+in its existing `getUpdates` poll and caches them locally on the admin phone.
+
+A heartbeat is accepted only when it is a group message, starts with the exact
+prefix, has valid JSON, `botId` equals Telegram's `from.id`, the sender equals
+the numeric Bot ID registered for that `deviceId`, it is not a duplicate
+Telegram update and it is not faster than once per 10 seconds per device.
+
+Derived states use real freshness only: `UNOBSERVED` (never heard), `OFFLINE`
+(no heartbeat for 3 minutes), `ERROR` (reported poll error), `STANDBY`
+(missing service/config/BAL grant), `ONLINE` (fresh healthy heartbeat).
+Heartbeat age is always displayed.
 
 ## Build & install
 

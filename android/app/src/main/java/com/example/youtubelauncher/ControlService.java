@@ -11,6 +11,9 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.net.NetworkCapabilities;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Handler;
@@ -105,13 +108,17 @@ public class ControlService extends Service {
     private static volatile long lastCommandAt;
     private static volatile String lastVideoId;
     private static volatile long lastChatId;
+    private static volatile long lastHeartbeatAt;
+    private static volatile boolean heartbeatDirty = true;
 
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
+    private final ExecutorService heartbeatExecutor = Executors.newSingleThreadExecutor();
     private Thread pollThread;
     private volatile boolean pollRunning;
     private volatile int resolveGeneration;
     private PowerManager.WakeLock screenLock;
+    private ConnectivityManager.NetworkCallback networkCallback;
 
     /** Null when the foreground service is not running. */
     public static ControlService getInstance() {
@@ -137,6 +144,10 @@ public class ControlService extends Service {
     /** Last video id actually handed to the YouTube app, or null. */
     public static String getLastVideoId() {
         return lastVideoId;
+    }
+
+    public static long getLastHeartbeatAt() {
+        return lastHeartbeatAt;
     }
 
     /** True when the user granted "Display over other apps" (BAL exemption). */
@@ -176,6 +187,7 @@ public class ControlService extends Service {
         }
         EventStore.record(this, EventStore.SUCCESS, "Control service started",
                 "Telegram poller online");
+        watchNetwork();
         startPolling();
     }
 
@@ -189,6 +201,9 @@ public class ControlService extends Service {
     public void onDestroy() {
         instance = null;
         stopPolling();
+        heartbeatExecutor.shutdownNow();
+        executor.shutdownNow();
+        unwatchNetwork();
         resolveGeneration++;
         releaseScreenLock();
         try {
@@ -277,6 +292,110 @@ public class ControlService extends Service {
         }
     }
 
+    // -------------------------------------------------------------- heartbeat
+
+    /**
+     * Publishes this phone's real state into the private Telegram group as a
+     * silent message and deletes its previous heartbeat so the chat stays clean.
+     * Runs on a single-thread executor, never on the main/UI thread.
+     */
+    private void scheduleHeartbeat(boolean force) {
+        long now = System.currentTimeMillis();
+        long minGapMs = 15_000L;
+        long intervalMs = heartbeatIntervalMs();
+        if (now - lastHeartbeatAt < minGapMs) {
+            return;
+        }
+        if (!force && !heartbeatDirty && now - lastHeartbeatAt < intervalMs) {
+            return;
+        }
+        heartbeatExecutor.execute(this::publishHeartbeat);
+    }
+
+    private long heartbeatIntervalMs() {
+        // Stay inside Telegram's ~20 messages/minute per-chat group limit.
+        int fleetSize = 1 + FleetState.peers(this).size();
+        return Math.max(60_000L, fleetSize * 3_500L);
+    }
+
+    private void publishHeartbeat() {
+        long now = System.currentTimeMillis();
+        if (now - lastHeartbeatAt < 15_000L) {
+            return;
+        }
+        String token = TelegramConfig.token(this);
+        long chatId = TelegramConfig.groupChatId(this);
+        if (token.isEmpty() || chatId == 0L) {
+            return;
+        }
+        try {
+            String text = Telemetry.build(this);
+            long messageId = TelegramClient.sendMessage(token, chatId, text, true);
+            long previous = TelegramConfig.heartbeatMessageId(this);
+            if (previous > 0L && previous != messageId) {
+                TelegramClient.deleteMessage(token, chatId, previous);
+            }
+            if (messageId > 0L) {
+                TelegramConfig.saveHeartbeatMessageId(this, messageId);
+            }
+            lastHeartbeatAt = System.currentTimeMillis();
+            heartbeatDirty = false;
+        } catch (Exception e) {
+            Log.w(TAG, "Heartbeat publish failed: " + e.getMessage());
+        }
+    }
+
+    /** Asks for an out-of-band heartbeat after a real local state change. */
+    void requestHeartbeat() {
+        heartbeatDirty = true;
+        if (TelegramConfig.configured(this) && TelegramConfig.groupChatId(this) != 0L) {
+            scheduleHeartbeat(true);
+        }
+    }
+
+    /** Publishes a fresh heartbeat when the phone's real network changes. */
+    private void watchNetwork() {
+        ConnectivityManager cm = getSystemService(ConnectivityManager.class);
+        if (cm == null) {
+            return;
+        }
+        networkCallback = new ConnectivityManager.NetworkCallback() {
+            @Override
+            public void onAvailable(Network network) {
+                requestHeartbeat();
+            }
+
+            @Override
+            public void onLost(Network network) {
+                requestHeartbeat();
+            }
+
+            @Override
+            public void onCapabilitiesChanged(Network network, NetworkCapabilities caps) {
+                heartbeatDirty = true;
+            }
+        };
+        try {
+            cm.registerDefaultNetworkCallback(networkCallback);
+        } catch (Exception e) {
+            networkCallback = null;
+        }
+    }
+
+    private void unwatchNetwork() {
+        if (networkCallback != null) {
+            try {
+                ConnectivityManager cm = getSystemService(ConnectivityManager.class);
+                if (cm != null) {
+                    cm.unregisterNetworkCallback(networkCallback);
+                }
+            } catch (Exception ignored) {
+                // Already unregistered.
+            }
+            networkCallback = null;
+        }
+    }
+
     private void pollLoop() {
         PowerManager pm = getSystemService(PowerManager.class);
         PowerManager.WakeLock pollLock = pm == null ? null
@@ -291,10 +410,23 @@ public class ControlService extends Service {
                         pollLock.acquire(45_000L);
                     }
                     long offset = TelegramConfig.updateOffset(this);
-                    String token = TelegramConfig.token(this);
-                    if (TelegramConfig.botUsername(this).isEmpty()) {
+                    final String token = TelegramConfig.token(this);
+                    if (TelegramConfig.botUsername(this).isEmpty()
+                            || TelegramConfig.botId(this) == 0L) {
                         try {
-                            TelegramConfig.saveBotUsername(this, TelegramClient.getMe(token));
+                            TelegramClient.BotInfo me = TelegramClient.getMeInfo(token);
+                            TelegramConfig.saveBotInfo(this, me.id, me.username);
+                            if (!TelegramConfig.settingsApplied(this)) {
+                                TelegramClient.enableTelemetrySettings(token);
+                                TelegramConfig.saveSettingsApplied(this, true);
+                            }
+                        } catch (Exception ignored) {
+                            // Retried on the next poll.
+                        }
+                    } else if (!TelegramConfig.settingsApplied(this)) {
+                        try {
+                            TelegramClient.enableTelemetrySettings(token);
+                            TelegramConfig.saveSettingsApplied(this, true);
                         } catch (Exception ignored) {
                             // Retried on the next poll.
                         }
@@ -312,8 +444,18 @@ public class ControlService extends Service {
                         if (update.id >= nextOffset) {
                             nextOffset = update.id + 1;
                         }
-                        // Bots cannot command each other; only allowlisted users.
-                        if (update.fromBot || !allowed.contains(update.fromId)
+                        if ("group".equals(update.chatType)
+                                || "supergroup".equals(update.chatType)) {
+                            TelegramConfig.saveGroupChatId(this, update.chatId);
+                        }
+                        if (update.fromBot) {
+                            // Bots can never issue commands. They only publish
+                            // signed-by-Telegram-id heartbeats consumed by the
+                            // admin's local telemetry store.
+                            PeerTelemetryStore.ingest(this, update);
+                            continue;
+                        }
+                        if (!allowed.contains(update.fromId)
                                 || update.text == null || update.text.trim().isEmpty()) {
                             continue;
                         }
@@ -343,6 +485,9 @@ public class ControlService extends Service {
                         final String command = newestPlay;
                         mainHandler.post(() -> playCommand(command));
                     }
+                    if (TelegramConfig.groupChatId(this) != 0L) {
+                        scheduleHeartbeat(false);
+                    }
                 } catch (Exception e) {
                     lastPollAt = System.currentTimeMillis();
                     String message = String.valueOf(e.getMessage());
@@ -351,6 +496,7 @@ public class ControlService extends Service {
                     Log.w(TAG, "Telegram poll failed: " + e.getMessage());
                     if (changed) {
                         EventStore.record(this, EventStore.ERROR, "Telegram poll error", message);
+                        heartbeatDirty = true;
                     }
                 } finally {
                     if (pollLock != null && pollLock.isHeld()) {
@@ -566,6 +712,7 @@ public class ControlService extends Service {
             lastVideoId = videoId;
             EventStore.record(this, EventStore.SUCCESS, "Opened YouTube video",
                     videoId + (locked ? " (keyguard locked)" : ""));
+            requestHeartbeat();
         } else {
             EventStore.record(this, EventStore.ERROR, "Playback failed",
                     "Neither YouTube nor a browser could open " + videoId);

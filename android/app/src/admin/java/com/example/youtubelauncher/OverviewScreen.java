@@ -82,27 +82,30 @@ final class OverviewScreen {
         dotParams.gravity = Gravity.END | Gravity.CENTER_VERTICAL;
         banner.addView(statusDot, dotParams);
 
-        // ---- numerical indicators
+        // ---- numerical indicators (local + real peer heartbeats)
         root.addView(Ui.section(c, "FLEET METRICS"));
-        int online = health == FleetState.STATE_ONLINE ? 1 : 0;
-        int offline = health == FleetState.STATE_OFFLINE ? 1 : 0;
+        int[] peerCounts = PeerTelemetryStore.counts(c, now);
+        int online = (health == FleetState.STATE_ONLINE ? 1 : 0) + peerCounts[0];
+        int standby = (health == FleetState.STATE_WARNING ? 1 : 0) + peerCounts[1];
+        int errors = (health == FleetState.STATE_ERROR ? 1 : 0) + peerCounts[2];
+        int offline = (health == FleetState.STATE_OFFLINE ? 1 : 0) + peerCounts[3];
+        int unobserved = peerCounts[4];
         int launches = 0;
         for (EventStore.Event e : EventStore.all(c)) {
             if (e.type == EventStore.COMMAND && "Playback queued".equals(e.title)) {
                 launches++;
             }
         }
-        int errors = health == FleetState.STATE_ERROR ? 1 : 0;
 
         root.addView(metricRow(c,
                 new String[]{"REGISTERED", String.valueOf(1 + peers)},
                 new String[]{"ONLINE", String.valueOf(online)},
-                new String[]{"OFFLINE", String.valueOf(offline)}));
+                new String[]{"STANDBY", String.valueOf(standby)}));
 
         LinearLayout row2 = metricRow(c,
                 new String[]{"COMMANDS", String.valueOf(launches)},
                 new String[]{"ERRORS", String.valueOf(errors)},
-                new String[]{"UNOBSERVED", String.valueOf(peers)});
+                new String[]{"OFFLINE", String.valueOf(offline)});
         LinearLayout.LayoutParams row2Params = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         row2Params.topMargin = Ui.dp(c, 8);
@@ -110,9 +113,9 @@ final class OverviewScreen {
 
         // ---- distribution
         LinearLayout dist = Ui.panel(c, "NODE DISTRIBUTION");
-        dist.addView(Ui.distributionBar(c, online, health == FleetState.STATE_WARNING ? 1 : 0,
-                errors, offline, peers), new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, Ui.dp(c, 6)));
+        dist.addView(Ui.distributionBar(c, online, standby, errors, offline, unobserved),
+                new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT, Ui.dp(c, 6)));
 
         TextView legend = new TextView(c);
         legend.setTextAppearance(R.style.CommandLabel);
@@ -125,7 +128,8 @@ final class OverviewScreen {
         // ---- network topology
         LinearLayout net = Ui.panel(c, "NETWORK & FLEET OVERVIEW");
         NetworkTopologyView topology = new NetworkTopologyView(c);
-        topology.update(local.deviceId, health, FleetState.peers(c));
+        topology.update(local.deviceId, health, FleetState.peers(c),
+                PeerTelemetryStore.states(c, now));
         net.addView(topology, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, Ui.dp(c, 210)));
 
@@ -137,8 +141,7 @@ final class OverviewScreen {
                 local.backgroundLaunchAllowed ? "GRANTED" : "NOT GRANTED"));
         net.addView(Ui.infoRow(c, "LAST POLL", FleetState.age(local.lastPollAt, now)));
         net.addView(Ui.infoRow(c, "NODE UPTIME", FleetState.uptime(local.uptimeSeconds)));
-        net.addView(Ui.infoRow(c, "PEER TELEMETRY", peers > 0
-                ? "UNAVAILABLE (NO SHARED BACKEND)" : "NONE REGISTERED"));
+        net.addView(Ui.infoRow(c, "PEER TELEMETRY", telemetrySummary(c, peers, peerCounts)));
         root.addView(net, panelParams(c, 10));
 
         // ---- navigation shortcuts
@@ -207,5 +210,17 @@ final class OverviewScreen {
         }
         return "Local node active · " + peers + " external peer ID" + (peers == 1 ? "" : "s")
                 + " registered";
+    }
+
+    private static String telemetrySummary(Context c, int peers, int[] counts) {
+        if (peers == 0) {
+            return "NONE REGISTERED";
+        }
+        if (TelegramConfig.groupChatId(c) == 0L) {
+            return "GROUP NOT LEARNED YET";
+        }
+        int observed = counts[5];
+        return "TELEGRAM GROUP · " + observed + "/" + peers + " HEARTBEATS · "
+                + counts[4] + " UNOBSERVED";
     }
 }

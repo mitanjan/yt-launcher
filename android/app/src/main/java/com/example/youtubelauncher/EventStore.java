@@ -12,7 +12,7 @@ import java.util.List;
 /**
  * Chronological record of real local operations: commands, Telegram link
  * state, service transitions, settings changes and update results. Stored on
- * this device only — no fleet telemetry is invented or shared between phones.
+ * this device only — peer state is recorded only from real Telegram heartbeats.
  */
 final class EventStore {
 

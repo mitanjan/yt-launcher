@@ -60,6 +60,34 @@ final class SettingsScreen {
         telegram.addView(tgActions, DevicesScreen.topParams(c, 12));
         root.addView(telegram);
 
+        // ---- peer telemetry transport
+        root.addView(Ui.section(c, "PEER TELEMETRY"));
+        LinearLayout telemetry = Ui.panel(c, "TELEGRAM GROUP BUS");
+        FleetState.Node localNode = FleetState.local(c);
+        telemetry.addView(Ui.infoRow(c, "THIS BOT ID",
+                TelegramConfig.botId(c) > 0 ? String.valueOf(TelegramConfig.botId(c)) : "NOT VERIFIED"));
+        telemetry.addView(Ui.infoRow(c, "GROUP CHAT ID",
+                TelegramConfig.groupChatId(c) == 0
+                        ? "NOT LEARNED YET" : String.valueOf(TelegramConfig.groupChatId(c))));
+        telemetry.addView(Ui.infoRow(c, "SETTINGS",
+                TelegramConfig.settingsApplied(c)
+                        ? "BOT-TO-BOT + PRIVACY OFF" : "AWAITING TOKEN VERIFY"));
+        EditText groupField = field(c, telemetry, "GROUP CHAT ID (OPTIONAL MANUAL OVERRIDE)",
+                TelegramConfig.groupChatId(c) == 0 ? "" : String.valueOf(TelegramConfig.groupChatId(c)),
+                10);
+        Button groupSave = new Button(c);
+        groupSave.setTextAppearance(R.style.CommandButton);
+        groupSave.setText("Save Group ID");
+        groupSave.setOnClickListener(v -> host.saveTelemetryGroup(text(groupField)));
+        telemetry.addView(groupSave, DevicesScreen.topParams(c, 10));
+        TextView groupHint = new TextView(c);
+        groupHint.setTextAppearance(R.style.CommandMeta);
+        groupHint.setText("Automatically learned from messages in the private fleet group. "
+                + "Make every device bot a group admin so its silent heartbeats reach the "
+                + "admin bot with a verified sender ID. No backend or relay.");
+        telemetry.addView(groupHint, DevicesScreen.topParams(c, 8));
+        root.addView(telemetry);
+
         // ---- manual playback
         root.addView(Ui.section(c, "MANUAL PLAYBACK"));
         LinearLayout manual = Ui.panel(c, "PLAY ON THIS DEVICE");

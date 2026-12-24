@@ -12,19 +12,23 @@ import android.os.BatteryManager;
 import android.os.Build;
 import android.os.SystemClock;
 
+import org.json.JSONObject;
+
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Date;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 
 /**
  * Real, locally observable state of this device and its Telegram channel.
- * Other phones run independent bot instances with no shared backend, so their
- * telemetry is never guessed here.
+ * Peers report their own state as signed Telegram heartbeats; nothing about
+ * them is guessed on this phone.
  */
 final class FleetState {
 
@@ -32,6 +36,7 @@ final class FleetState {
     static final int STATE_WARNING = 1;
     static final int STATE_ERROR = 2;
     static final int STATE_OFFLINE = 3;
+    static final int STATE_UNOBSERVED = 4;
 
     static final class Node {
         String deviceId;
@@ -64,6 +69,7 @@ final class FleetState {
 
     private static final String PEER_PREFS = "yt_peers";
     private static final String PEER_KEY = "device_ids";
+    private static final String PEER_BOT_KEY = "bot_ids";
 
     private FleetState() {
     }
@@ -149,6 +155,8 @@ final class FleetState {
                 return "STANDBY";
             case STATE_ERROR:
                 return "ERROR";
+            case STATE_UNOBSERVED:
+                return "UNOBSERVED";
             default:
                 return "OFFLINE";
         }
@@ -204,6 +212,60 @@ final class FleetState {
         Set<String> values = new HashSet<>(peers(context));
         values.remove(id);
         savePeers(context, values);
+        Map<String, Long> bots = peerBotIds(context);
+        if (bots.remove(id) != null) {
+            savePeerBotIds(context, bots);
+        }
+        PeerTelemetryStore.remove(context, id);
+    }
+
+    /** Numeric Telegram bot id bound to each registered peer device id. */
+    static Map<String, Long> peerBotIds(Context context) {
+        Map<String, Long> result = new HashMap<>();
+        String raw = context.getSharedPreferences(PEER_PREFS, Context.MODE_PRIVATE)
+                .getString(PEER_BOT_KEY, "{}");
+        try {
+            JSONObject map = new JSONObject(raw == null ? "{}" : raw);
+            java.util.Iterator<String> keys = map.keys();
+            while (keys.hasNext()) {
+                String key = keys.next();
+                long botId = map.optLong(key, 0L);
+                if (botId > 0L) {
+                    result.put(key, botId);
+                }
+            }
+        } catch (Exception ignored) {
+            // Ignore corrupt local registry data.
+        }
+        return result;
+    }
+
+    static long peerBotId(Context context, String deviceId) {
+        Long id = peerBotIds(context).get(deviceId);
+        return id == null ? 0L : id;
+    }
+
+    static void setPeerBotId(Context context, String deviceId, long botId) {
+        Map<String, Long> bots = peerBotIds(context);
+        if (botId > 0L) {
+            bots.put(deviceId.trim(), botId);
+        } else {
+            bots.remove(deviceId.trim());
+        }
+        savePeerBotIds(context, bots);
+    }
+
+    private static void savePeerBotIds(Context context, Map<String, Long> bots) {
+        JSONObject map = new JSONObject();
+        try {
+            for (Map.Entry<String, Long> e : bots.entrySet()) {
+                map.put(e.getKey(), e.getValue().longValue());
+            }
+        } catch (Exception ignored) {
+            // Ignore malformed keys.
+        }
+        context.getSharedPreferences(PEER_PREFS, Context.MODE_PRIVATE)
+                .edit().putString(PEER_BOT_KEY, map.toString()).apply();
     }
 
     private static void savePeers(Context context, Set<String> values) {

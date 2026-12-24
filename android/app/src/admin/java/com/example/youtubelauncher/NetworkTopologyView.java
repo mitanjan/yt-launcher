@@ -10,11 +10,12 @@ import android.util.AttributeSet;
 import android.view.View;
 
 import java.util.List;
+import java.util.Map;
 
 /**
- * Minimal hub-and-spoke connectivity diagram. Shows the one real control
- * channel (this phone's bot <-> Telegram) and locally registered peer ids as
- * passive external nodes. Never fabricates peer online/battery data.
+ * Minimal hub-and-spoke connectivity diagram of the private Telegram group.
+ * Peer node colors come only from real signed heartbeats received via Telegram;
+ * unobserved nodes stay muted. Never fabricates peer state.
  */
 final class NetworkTopologyView extends View {
 
@@ -36,6 +37,7 @@ final class NetworkTopologyView extends View {
     private String deviceId = "";
     private int health = FleetState.STATE_OFFLINE;
     private List<String> peers = java.util.Collections.emptyList();
+    private Map<String, Integer> peerStates = java.util.Collections.emptyMap();
     private float pulseAlpha = 1f;
     private ValueAnimator pulse;
 
@@ -61,10 +63,12 @@ final class NetworkTopologyView extends View {
         mono.setTextSize(dp(10));
     }
 
-    void update(String id, int state, List<String> peerIds) {
+    void update(String id, int state, List<String> peerIds,
+                Map<String, Integer> states) {
         this.deviceId = id == null ? "" : id;
         this.health = state;
         this.peers = peerIds == null ? java.util.Collections.emptyList() : peerIds;
+        this.peerStates = states == null ? java.util.Collections.emptyMap() : states;
         invalidate();
     }
 
@@ -123,19 +127,26 @@ final class NetworkTopologyView extends View {
         canvas.drawCircle(cx - dp(80), localY, dp(3.5f), fill);
         fill.setAlpha(255);
 
-        // Passive peer nodes (external bots, not directly observable)
+        // Peer nodes: color comes only from fresh signed Telegram heartbeats.
         int shown = Math.min(peers.size(), 4);
         if (shown > 0) {
             float usable = w - dp(48);
             float step = usable / shown;
             float nodeW = Math.min(dp(88), step - dp(10));
             for (int i = 0; i < shown; i++) {
+                String peer = peers.get(i);
+                int state = peerStates.containsKey(peer)
+                        ? peerStates.get(peer) : FleetState.STATE_UNOBSERVED;
+                int color = stateColor(state);
+                boolean observed = state != FleetState.STATE_UNOBSERVED
+                        && state != FleetState.STATE_OFFLINE;
                 float px = dp(24) + step * (i + 0.5f);
-                line.setColor(COLOR_BORDER);
+                line.setColor(observed ? color : COLOR_BORDER);
                 canvas.drawLine(cx, localY + dp(22), px, peerY - dp(16), line);
                 drawNode(canvas, px - nodeW / 2, peerY - dp(16),
                         px + nodeW / 2, peerY + dp(16),
-                        truncate(peers.get(i), 12), false, COLOR_BORDER, COLOR_MUTED);
+                        truncate(peer, 12), observed, color,
+                        observed ? COLOR_TEXT : COLOR_MUTED);
             }
         } else {
             mono.setColor(COLOR_MUTED);
@@ -157,6 +168,19 @@ final class NetworkTopologyView extends View {
         float y = (top + bottom) / 2f - (mono.descent() + mono.ascent()) / 2f;
         float tx = active ? (left + right) / 2f + dp(6) : (left + right) / 2f;
         canvas.drawText(text, tx, y, mono);
+    }
+
+    private static int stateColor(int state) {
+        switch (state) {
+            case FleetState.STATE_ONLINE:
+                return COLOR_ACCENT;
+            case FleetState.STATE_WARNING:
+                return COLOR_WARN;
+            case FleetState.STATE_ERROR:
+                return COLOR_ERROR;
+            default:
+                return COLOR_MUTED;
+        }
     }
 
     private int linkColor() {
