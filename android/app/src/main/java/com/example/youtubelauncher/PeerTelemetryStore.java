@@ -2,6 +2,7 @@ package com.example.youtubelauncher;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.util.Log;
 
 import org.json.JSONObject;
 
@@ -42,8 +43,13 @@ final class PeerTelemetryStore {
      * Validates and stores one bot message as a peer heartbeat.
      * Returns true only when a new, trustworthy heartbeat was accepted.
      */
+    private static final String TAG = "YTL-Telemetry";
+
     static boolean ingest(Context context, TelegramClient.Update update) {
         if (update == null || !update.fromBot) {
+            return false;
+        }
+        if (update.text == null || !update.text.startsWith(Telemetry.PREFIX)) {
             return false;
         }
         if (!"group".equals(update.chatType) && !"supergroup".equals(update.chatType)) {
@@ -59,11 +65,13 @@ final class PeerTelemetryStore {
         }
         List<String> registered = FleetState.peers(context);
         if (!registered.contains(payload.deviceId)) {
+            Log.w(TAG, "Ignored heartbeat for unregistered device " + payload.deviceId);
             return false;
         }
         Map<String, Long> bindings = FleetState.peerBotIds(context);
         Long expectedBotId = bindings.get(payload.deviceId);
         if (expectedBotId == null || expectedBotId.longValue() != update.fromId) {
+            Log.w(TAG, "Ignored heartbeat with mismatched bot id for " + payload.deviceId);
             return false;
         }
 
@@ -81,9 +89,14 @@ final class PeerTelemetryStore {
         entry.data = payload;
         entry.serverAtMs = update.dateMs;
         entry.receivedAtMs = now;
-        entry.lastState = health(context, payload.deviceId, now);
+        // Keep the previous reported state so updateFreshness() records real
+        // transitions (UNOBSERVED -> ONLINE, OFFLINE -> ONLINE, etc.) once.
+        entry.lastState = old == null ? FleetState.STATE_UNOBSERVED : old.lastState;
         save(context, payload.deviceId, entry);
         prune(context);
+        Log.d(TAG, "ACCEPTED " + payload.deviceId + " bot=" + payload.botId
+                + " state=" + health(context, payload.deviceId, now)
+                + " dateMs=" + update.dateMs);
         return true;
     }
 
@@ -229,7 +242,10 @@ final class PeerTelemetryStore {
     }
 
     private static void prune(Context context) {
-        Set<String> allowed = new HashSet<>(FleetState.peers(context));
+        Set<String> allowed = new HashSet<>();
+        for (String id : FleetState.peers(context)) {
+            allowed.add(safeKey(id));
+        }
         SharedPreferences p = prefs(context);
         Set<String> keys = new HashSet<>(p.getAll().keySet());
         SharedPreferences.Editor editor = p.edit();

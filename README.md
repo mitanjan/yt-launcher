@@ -59,8 +59,8 @@ apps"); the app requests that permission once and **never draws an overlay**.
    poller via Bot API `setMySettings`; nothing to type in @BotFather.
 4. Get your numeric user id from [@userinfobot](https://t.me/userinfobot).
 5. Install the right APK per phone:
-   - Admin: `https://github.com/mitanjan/yt-launcher/releases/download/0.0.4/app-admin-release.apk`
-   - Fleet: `https://github.com/mitanjan/yt-launcher/releases/download/0.0.4/app-fleet-release.apk`
+   - Admin: `https://github.com/mitanjan/yt-launcher/releases/download/0.0.5/app-admin-release.apk`
+   - Fleet: `https://github.com/mitanjan/yt-launcher/releases/download/0.0.5/app-fleet-release.apk`
 
    Or build/install over adb:
    ```bash
@@ -72,8 +72,11 @@ apps"); the app requests that permission once and **never draws an overlay**.
    id(s), and tap **Save** / **Verify Token**. The Verify Token toast shows that
    phone's **numeric Bot ID** — you need each peer's Bot ID on the admin phone.
 7. On the admin phone, open **Devices → + Register Device & Bot ID** and enter
-   each peer's device ID and numeric Bot ID. Only heartbeats whose Telegram
-   sender ID matches that exact binding are accepted.
+   each peer's device ID and numeric Bot ID. On a fleet phone, the **IDS FOR
+   ADMIN** section lets you copy the device ID, numeric Bot ID and group ID with
+   one tap. Existing peer entries can update their Bot ID from the peer detail
+   screen. Only heartbeats whose Telegram sender ID matches that exact binding
+   are accepted.
 8. Post commands in the group:
    ```
    /play factorio livestream mitanjan

@@ -1,6 +1,8 @@
 package com.example.youtubelauncher;
 
 import android.app.Activity;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
@@ -24,6 +26,9 @@ import androidx.core.view.WindowInsetsCompat;
 public class FleetActivity extends Activity implements UpdateAction.Host {
 
     private TextView statusView;
+    private TextView deviceIdValue;
+    private TextView botIdValue;
+    private TextView groupIdValue;
     private TextView updateStatus;
     private String currentUpdateStatus;
     private final Handler main = new Handler();
@@ -58,6 +63,17 @@ public class FleetActivity extends Activity implements UpdateAction.Host {
         statusView.setTextSize(13);
         statusView.setPadding(0, dp(10), 0, dp(12));
         root.addView(statusView);
+
+        root.addView(section("IDS FOR ADMIN"));
+        LinearLayout ids = new LinearLayout(this);
+        ids.setOrientation(LinearLayout.VERTICAL);
+        ids.setBackgroundResource(R.drawable.bg_panel);
+        int idsPad = dp(12);
+        ids.setPadding(idsPad, idsPad, idsPad, idsPad);
+        deviceIdValue = copyRow(ids, "DEVICE ID", "Device ID");
+        botIdValue = copyRow(ids, "BOT ID", "Bot ID");
+        groupIdValue = copyRow(ids, "GROUP ID", "Group ID");
+        root.addView(ids);
 
         root.addView(section("PERMISSIONS"));
         Button overlay = button("Allow Background Launch (Display over other apps)", false);
@@ -186,19 +202,80 @@ public class FleetActivity extends Activity implements UpdateAction.Host {
 
     private void refresh() {
         FleetState.Node n = FleetState.local(this);
-        statusView.setText("Device: " + n.deviceId + "\n"
-                + "Control service: " + (ControlService.getInstance() != null
+        statusView.setText("Control service: " + (ControlService.getInstance() != null
                         ? "RUNNING" : "STOPPED") + "\n"
                 + "Background launch: " + (n.backgroundLaunchAllowed
                         ? "GRANTED" : "NOT GRANTED") + "\n"
                 + "Telegram channel: " + (n.telegramConfigured ? "LINKED" : "NOT CONFIGURED") + "\n"
-                + "Bot ID: " + (TelegramConfig.botId(this) > 0
-                        ? TelegramConfig.botId(this) : "not verified") + "\n"
-                + "Telemetry group: " + (TelegramConfig.groupChatId(this) == 0
-                        ? "not learned" : String.valueOf(TelegramConfig.groupChatId(this))) + "\n"
                 + "YouTube: " + (n.youtubeInstalled ? "INSTALLED" : "NOT INSTALLED") + "\n"
                 + "Version: " + n.appVersion + " (" + n.appVersionCode + ")");
+        deviceIdValue.setText(n.deviceId);
+        botIdValue.setText(TelegramConfig.botId(this) > 0
+                ? String.valueOf(TelegramConfig.botId(this)) : "not verified");
+        groupIdValue.setText(TelegramConfig.groupChatId(this) == 0
+                ? "not learned" : String.valueOf(TelegramConfig.groupChatId(this)));
         onUpdateStatus(currentUpdateStatus);
+    }
+
+    /** A tappable label/value row that copies the value to the clipboard. */
+    private TextView copyRow(LinearLayout parent, String label, String clipboardLabel) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        row.setPadding(0, dp(8), 0, dp(8));
+
+        TextView key = new TextView(this);
+        key.setText(label);
+        key.setTextAppearance(R.style.CommandLabel);
+        key.setAllCaps(false);
+        row.addView(key, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        TextView value = new TextView(this);
+        value.setTextAppearance(R.style.CommandMeta);
+        value.setTextColor(getColor(R.color.accent));
+        value.setSingleLine(true);
+        value.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        value.setPadding(0, 0, dp(10), 0);
+        row.addView(value, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.2f));
+
+        TextView copy = new TextView(this);
+        copy.setText("COPY");
+        copy.setTextAppearance(R.style.CommandLabel);
+        copy.setTextColor(getColor(R.color.text_secondary));
+        copy.setPadding(dp(6), dp(4), dp(6), dp(4));
+        row.addView(copy);
+
+        android.view.View.OnClickListener action = v ->
+                copyToClipboard(clipboardLabel, value.getText().toString().trim());
+        row.setClickable(true);
+        row.setFocusable(true);
+        row.setOnClickListener(action);
+        copy.setOnClickListener(action);
+        if (parent.getChildCount() > 0) {
+            android.view.View divider = new android.view.View(this);
+            divider.setBackgroundResource(R.drawable.divider);
+            parent.addView(divider, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, 1));
+        }
+        parent.addView(row, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        return value;
+    }
+
+    private void copyToClipboard(String label, String value) {
+        if (value.isEmpty() || "not verified".equals(value) || "not learned".equals(value)) {
+            Toast.makeText(this, label + " not available yet", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        ClipboardManager cm = getSystemService(ClipboardManager.class);
+        if (cm == null) {
+            Toast.makeText(this, "Clipboard unavailable", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        cm.setPrimaryClip(ClipData.newPlainText(label, value));
+        Toast.makeText(this, label + " copied", Toast.LENGTH_SHORT).show();
     }
 
     private TextView title(String text) {

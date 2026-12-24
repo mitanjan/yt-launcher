@@ -33,8 +33,8 @@ real, locally observable state:
   one-tap updates and command reference.
 
 Fleet phones do not include any of these screens. Their single `FleetActivity`
-shows node status, the background-launch permission, Telegram config, manual
-play and the one-tap update button.
+shows node status, copyable device/bot/group IDs, the background-launch
+permission, Telegram config, manual play and the one-tap update button.
 
 Updates need no configuration: tap **Update**. It reads
 `UpdateChecker.DEFAULT_MANIFEST_URL`, picks `apkUrl` (admin) or `fleetApkUrl`

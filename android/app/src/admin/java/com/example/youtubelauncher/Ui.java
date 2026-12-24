@@ -44,8 +44,10 @@ final class Ui {
         val.setTextColor(context.getResources().getColor(R.color.text_primary));
         val.setText(value == null ? "—" : value);
         val.setGravity(Gravity.END);
+        val.setMaxLines(2);
+        val.setEllipsize(android.text.TextUtils.TruncateAt.END);
         row.addView(val, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.6f));
         wrapper.addView(row, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
 

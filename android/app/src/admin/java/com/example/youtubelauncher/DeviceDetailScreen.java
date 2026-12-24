@@ -135,6 +135,12 @@ final class DeviceDetailScreen {
             }
 
             root.addView(Ui.section(c, "MANAGEMENT ACTIONS"));
+            Button editBot = new Button(c);
+            editBot.setTextAppearance(R.style.CommandButton);
+            editBot.setText("Update Numeric Bot ID");
+            editBot.setOnClickListener(v -> editBotDialog(host, id, botId));
+            root.addView(editBot);
+
             Button remove = new Button(c);
             remove.setTextAppearance(R.style.CommandButtonDanger);
             remove.setText("Remove From Registry");
@@ -266,6 +272,46 @@ final class DeviceDetailScreen {
 
         root.addView(actions);
         return scroll;
+    }
+
+    private static void editBotDialog(MainActivity host, String id, long currentBotId) {
+        EditText field = new EditText(host);
+        field.setHint("numeric bot id");
+        field.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        field.setText(currentBotId > 0 ? String.valueOf(currentBotId) : "");
+        field.setTextAppearance(R.style.CommandField);
+        field.setSingleLine(true);
+        int pad = Ui.dp(host, 16);
+        LinearLayout box = new LinearLayout(host);
+        box.setPadding(pad, Ui.dp(host, 8), pad, 0);
+        box.addView(field, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+
+        new AlertDialog.Builder(host, R.style.DialogMatrix)
+                .setTitle("Update bot ID")
+                .setMessage("Bind " + id + " to its numeric Telegram bot ID. Only heartbeats "
+                        + "whose Telegram sender ID matches this value are accepted.")
+                .setView(box)
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Save", (d, w) -> {
+                    long botId;
+                    try {
+                        botId = Long.parseLong(field.getText().toString().trim());
+                    } catch (NumberFormatException e) {
+                        host.toast("Enter a numeric bot ID");
+                        return;
+                    }
+                    if (botId <= 0L) {
+                        host.toast("Enter a numeric bot ID");
+                        return;
+                    }
+                    FleetState.setPeerBotId(host, id, botId);
+                    EventStore.record(host, EventStore.SUCCESS, "Peer bot ID updated",
+                            id + " · bot " + botId);
+                    host.refresh();
+                })
+                .show();
+        field.requestFocus();
     }
 
     private static String blank(String value) {

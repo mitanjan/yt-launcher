@@ -1,7 +1,7 @@
 {
-  "versionCode": 19,
-  "versionName": "0.0.4",
-  "apkUrl": "https://github.com/mitanjan/yt-launcher/releases/download/0.0.4/app-admin-release.apk",
-  "fleetApkUrl": "https://github.com/mitanjan/yt-launcher/releases/download/0.0.4/app-fleet-release.apk",
-  "notes": "Real peer telemetry via Telegram group heartbeats with Bot-to-Bot Communication Mode and explicit numeric Bot ID bindings."
+  "versionCode": 20,
+  "versionName": "0.0.5",
+  "apkUrl": "https://github.com/mitanjan/yt-launcher/releases/download/0.0.5/app-admin-release.apk",
+  "fleetApkUrl": "https://github.com/mitanjan/yt-launcher/releases/download/0.0.5/app-fleet-release.apk",
+  "notes": "Copyable device/bot/group IDs in fleet app, editable peer bot ID in admin, and real Telegram peer telemetry."
 }
