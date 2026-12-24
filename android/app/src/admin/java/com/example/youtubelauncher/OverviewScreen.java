@@ -117,12 +117,10 @@ final class OverviewScreen {
                 new LinearLayout.LayoutParams(
                         LinearLayout.LayoutParams.MATCH_PARENT, Ui.dp(c, 6)));
 
-        TextView legend = new TextView(c);
-        legend.setTextAppearance(R.style.CommandLabel);
-        legend.setTextSize(10);
-        legend.setPadding(0, Ui.dp(c, 10), 0, 0);
-        legend.setText("GREEN ONLINE   ·   AMBER STANDBY   ·   RED ERROR   ·   MUTED OFFLINE / UNOBSERVED");
-        dist.addView(legend);
+        dist.addView(Ui.distributionLegend(c),
+                new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT));
         root.addView(dist, panelParams(c, 10));
 
         // ---- network topology

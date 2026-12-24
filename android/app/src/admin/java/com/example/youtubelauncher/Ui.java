@@ -118,6 +118,53 @@ final class Ui {
         return bar;
     }
 
+    /** Colored dot legend matching the segments of distributionBar. */
+    static View distributionLegend(Context context) {
+        LinearLayout row = new LinearLayout(context);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(0, dp(context, 10), 0, 0);
+
+        int[] states = {
+                FleetState.STATE_ONLINE,
+                FleetState.STATE_WARNING,
+                FleetState.STATE_ERROR,
+                FleetState.STATE_OFFLINE,
+                FleetState.STATE_UNOBSERVED
+        };
+        String[] labels = {"ONLINE", "STANDBY", "ERROR", "OFFLINE", "UNOBSERVED"};
+        int dotSize = dp(context, 7);
+        int gap = dp(context, 4);
+        for (int i = 0; i < states.length; i++) {
+            LinearLayout chip = new LinearLayout(context);
+            chip.setOrientation(LinearLayout.HORIZONTAL);
+            chip.setGravity(Gravity.CENTER_VERTICAL);
+
+            View dot = new View(context);
+            setStatusDot(dot, states[i]);
+            if (states[i] == FleetState.STATE_UNOBSERVED) {
+                dot.setAlpha(0.45f);
+            }
+            LinearLayout.LayoutParams dotParams = new LinearLayout.LayoutParams(dotSize, dotSize);
+            dotParams.rightMargin = gap;
+            chip.addView(dot, dotParams);
+
+            TextView label = new TextView(context);
+            label.setTextAppearance(R.style.CommandLabel);
+            label.setTextSize(9);
+            label.setLetterSpacing(0.04f);
+            label.setText(labels[i]);
+            label.setSingleLine(true);
+            label.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            chip.addView(label, new LinearLayout.LayoutParams(
+                    0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+            row.addView(chip, new LinearLayout.LayoutParams(
+                    0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        }
+        return row;
+    }
+
     static void styleNavItem(View item, boolean active) {
         if (!(item instanceof android.view.ViewGroup)) {
             return;
