@@ -170,9 +170,9 @@ final class OverviewScreen {
         row.setOrientation(LinearLayout.HORIZONTAL);
         for (int i = 0; i < cells.length; i++) {
             String[] cell = cells[i];
-            int color = "ONLINE".equals(cell[0]) ? R.color.accent
-                    : "ERRORS".equals(cell[0]) ? R.color.error : 0;
-            View view = Ui.metricCell(c, cell[0], cell[1], color);
+            int state = stateFor(cell[0]);
+            int color = state >= 0 ? FleetState.healthColor(state) : 0;
+            View view = Ui.metricCell(c, cell[0], cell[1], color, state);
             LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0,
                     LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
             if (i > 0) {
@@ -181,6 +181,21 @@ final class OverviewScreen {
             row.addView(view, params);
         }
         return row;
+    }
+
+    private static int stateFor(String caption) {
+        switch (caption) {
+            case "ONLINE":
+                return FleetState.STATE_ONLINE;
+            case "STANDBY":
+                return FleetState.STATE_WARNING;
+            case "ERRORS":
+                return FleetState.STATE_ERROR;
+            case "OFFLINE":
+                return FleetState.STATE_OFFLINE;
+            default:
+                return -1;
+        }
     }
 
     private static LinearLayout.LayoutParams panelParams(Context c, int topMargin) {

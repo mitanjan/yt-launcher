@@ -115,17 +115,12 @@ final class NetworkTopologyView extends View {
         canvas.drawLine(cx, topY + dp(18), cx, localY - dp(20), line);
 
         drawNode(canvas, cx - dp(72), topY - dp(18), cx + dp(72), topY + dp(18),
-                "TELEGRAM RELAY", false, COLOR_BORDER, COLOR_MUTED);
+                "TELEGRAM RELAY", false, COLOR_BORDER, COLOR_MUTED, 0, false);
 
         String localTitle = deviceId.isEmpty() ? "LOCAL NODE" : truncate(deviceId, 18);
         drawNode(canvas, cx - dp(96), localY - dp(22), cx + dp(96), localY + dp(22),
-                localTitle, true, linkColor, COLOR_TEXT);
-
-        // Status dot inside local node
-        fill.setColor(linkColor);
-        fill.setAlpha(health == FleetState.STATE_ONLINE ? (int) (255 * pulseAlpha) : 255);
-        canvas.drawCircle(cx - dp(80), localY, dp(3.5f), fill);
-        fill.setAlpha(255);
+                localTitle, true, linkColor, COLOR_TEXT, linkColor,
+                health == FleetState.STATE_ONLINE);
 
         // Peer nodes: color comes only from fresh signed Telegram heartbeats.
         int shown = Math.min(peers.size(), 4);
@@ -143,10 +138,15 @@ final class NetworkTopologyView extends View {
                 float px = dp(24) + step * (i + 0.5f);
                 line.setColor(observed ? color : COLOR_BORDER);
                 canvas.drawLine(cx, localY + dp(22), px, peerY - dp(16), line);
+                int dotColor = state == FleetState.STATE_UNOBSERVED
+                        ? Color.argb(115, Color.red(COLOR_MUTED),
+                                Color.green(COLOR_MUTED), Color.blue(COLOR_MUTED))
+                        : color;
                 drawNode(canvas, px - nodeW / 2, peerY - dp(16),
                         px + nodeW / 2, peerY + dp(16),
                         truncate(peer, 12), observed, color,
-                        observed ? COLOR_TEXT : COLOR_MUTED);
+                        observed ? COLOR_TEXT : COLOR_MUTED, dotColor,
+                        state == FleetState.STATE_ONLINE);
             }
         } else {
             mono.setColor(COLOR_MUTED);
@@ -156,18 +156,35 @@ final class NetworkTopologyView extends View {
     }
 
     private void drawNode(Canvas canvas, float left, float top, float right, float bottom,
-                          String text, boolean active, int borderColor, int textColor) {
+                          String text, boolean active, int borderColor, int textColor,
+                          int dotColor, boolean pulseDot) {
         RectF rect = new RectF(left, top, right, bottom);
-        fill.setColor(active ? Color.parseColor("#0B2413") : COLOR_BG);
+        fill.setColor(active ? tint(borderColor) : COLOR_BG);
         canvas.drawRect(rect, fill);
         stroke.setColor(borderColor);
         canvas.drawRect(rect, stroke);
 
+        float cy = (top + bottom) / 2f;
+        boolean hasDot = dotColor != 0;
+        if (hasDot) {
+            fill.setColor(dotColor);
+            fill.setAlpha(pulseDot ? (int) (255 * pulseAlpha) : 255);
+            canvas.drawCircle(left + dp(8), cy, dp(3f), fill);
+            fill.setAlpha(255);
+        }
         mono.setColor(textColor);
         mono.setTextAlign(Paint.Align.CENTER);
-        float y = (top + bottom) / 2f - (mono.descent() + mono.ascent()) / 2f;
-        float tx = active ? (left + right) / 2f + dp(6) : (left + right) / 2f;
+        float y = cy - (mono.descent() + mono.ascent()) / 2f;
+        float tx = hasDot ? (left + right) / 2f + dp(5) : (left + right) / 2f;
         canvas.drawText(text, tx, y, mono);
+    }
+
+    /** Dark state-tinted node fill, matching the command center's soft tags. */
+    private static int tint(int color) {
+        return Color.rgb(
+                (int) (10 * 0.88f + Color.red(color) * 0.12f),
+                (int) (16 * 0.88f + Color.green(color) * 0.12f),
+                (int) (12 * 0.88f + Color.blue(color) * 0.12f));
     }
 
     private static int stateColor(int state) {

@@ -96,8 +96,11 @@ final class ActivityScreen {
         TextView title = new TextView(c);
         title.setTextAppearance(R.style.CommandBody);
         title.setTextSize(13);
+        title.setText(event.title);
+        title.setSingleLine(true);
+        title.setEllipsize(android.text.TextUtils.TruncateAt.END);
         LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(
-                0, LinearLayout.LayoutParams.WRAP_CONTENT);
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
         tp.leftMargin = Ui.dp(c, 10);
         top.addView(title, tp);
 

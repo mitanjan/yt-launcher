@@ -1,7 +1,7 @@
 {
-  "versionCode": 22,
-  "versionName": "0.0.7",
-  "apkUrl": "https://github.com/mitanjan/yt-launcher/releases/download/0.0.7/app-admin-release.apk",
-  "fleetApkUrl": "https://github.com/mitanjan/yt-launcher/releases/download/0.0.7/app-fleet-release.apk",
-  "notes": "Colored status dot legend in Node Distribution, keyguard-aware playback bridge, live Telegram peer telemetry, copyable fleet IDs."
+  "versionCode": 23,
+  "versionName": "0.0.8",
+  "apkUrl": "https://github.com/mitanjan/yt-launcher/releases/download/0.0.8/app-admin-release.apk",
+  "fleetApkUrl": "https://github.com/mitanjan/yt-launcher/releases/download/0.0.8/app-fleet-release.apk",
+  "notes": "Colored status dots across Node Distribution, metric cells, device cards and topology; restores missing Activity event titles; keyguard-aware playback bridge, live Telegram peer telemetry, copyable fleet IDs."
 }

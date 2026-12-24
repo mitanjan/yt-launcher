@@ -74,6 +74,12 @@ final class Ui {
     }
 
     static View metricCell(Context context, String label, String value, int valueColor) {
+        return metricCell(context, label, value, valueColor, -1);
+    }
+
+    /** Metric cell with an optional colored status dot beside its caption. */
+    static View metricCell(Context context, String label, String value, int valueColor,
+                           int statusState) {
         LinearLayout cell = new LinearLayout(context);
         cell.setOrientation(LinearLayout.VERTICAL);
         cell.setBackgroundResource(R.drawable.bg_panel);
@@ -89,9 +95,27 @@ final class Ui {
         TextView caption = new TextView(context);
         caption.setTextAppearance(R.style.CommandLabel);
         caption.setText(label);
-        caption.setPadding(0, dp(context, 4), 0, 0);
-        cell.addView(caption, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        if (statusState >= 0) {
+            LinearLayout captionRow = new LinearLayout(context);
+            captionRow.setOrientation(LinearLayout.HORIZONTAL);
+            captionRow.setGravity(Gravity.CENTER_VERTICAL);
+            captionRow.setPadding(0, dp(context, 4), 0, 0);
+            View dot = new View(context);
+            setStatusDot(dot, statusState);
+            captionRow.addView(dot, new LinearLayout.LayoutParams(dp(context, 6), dp(context, 6)));
+            caption.setPadding(dp(context, 5), 0, 0, 0);
+            captionRow.addView(caption, new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT));
+            cell.addView(captionRow, new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT));
+        } else {
+            caption.setPadding(0, dp(context, 4), 0, 0);
+            cell.addView(caption, new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT));
+        }
         return cell;
     }
 
@@ -142,9 +166,6 @@ final class Ui {
 
             View dot = new View(context);
             setStatusDot(dot, states[i]);
-            if (states[i] == FleetState.STATE_UNOBSERVED) {
-                dot.setAlpha(0.45f);
-            }
             LinearLayout.LayoutParams dotParams = new LinearLayout.LayoutParams(dotSize, dotSize);
             dotParams.rightMargin = gap;
             chip.addView(dot, dotParams);
@@ -190,6 +211,7 @@ final class Ui {
     static void setStatusDot(View dot, int state) {
         if (dot != null) {
             dot.setBackgroundResource(FleetState.healthDot(state));
+            dot.setAlpha(state == FleetState.STATE_UNOBSERVED ? 0.45f : 1f);
         }
     }
 
