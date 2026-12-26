@@ -27,9 +27,6 @@ public class MainActivity extends Activity implements UpdateAction.Host {
     private static final String TAB_SETTINGS = "settings";
 
     private FrameLayout content;
-    private TextView topDevice;
-    private TextView topStatus;
-    private View topDot;
     private final Deque<String> backStack = new ArrayDeque<>();
     private final Handler main = new Handler();
     private final Runnable tick = new Runnable() {
@@ -54,9 +51,6 @@ public class MainActivity extends Activity implements UpdateAction.Host {
         setContentView(R.layout.activity_main);
 
         content = findViewById(R.id.content);
-        topDevice = findViewById(R.id.top_device);
-        topStatus = findViewById(R.id.top_status);
-        topDot = findViewById(R.id.top_dot);
         applyWindowInsets();
 
         wireNav(R.id.nav_overview, TAB_OVERVIEW);
@@ -149,7 +143,7 @@ public class MainActivity extends Activity implements UpdateAction.Host {
         if (restoreY > 0 && screen instanceof android.widget.ScrollView) {
             ((android.widget.ScrollView) screen).post(() -> ((android.widget.ScrollView) screen).scrollTo(0, restoreY));
         }
-        String activeTab = key.startsWith("device") ? TAB_DEVICES : key;
+        String activeTab = key.startsWith("peer:") || "local".equals(key) ? TAB_DEVICES : key;
         Ui.styleNavItem(findViewById(R.id.nav_overview), TAB_OVERVIEW.equals(activeTab));
         Ui.styleNavItem(findViewById(R.id.nav_devices), TAB_DEVICES.equals(activeTab));
         Ui.styleNavItem(findViewById(R.id.nav_activity), TAB_ACTIVITY.equals(activeTab));
@@ -166,24 +160,18 @@ public class MainActivity extends Activity implements UpdateAction.Host {
     }
 
     private void refreshTopBar() {
-        FleetState.Node n = FleetState.local(this);
-        int health = FleetState.health(this, n);
-        topDevice.setText(n.deviceId + " · " + n.model);
-        Ui.setStatusDot(topDot, health);
-        Ui.setStatusText(topStatus, health);
+        // Top bar removed by design; keep hook for periodic state refresh.
     }
 
     private void applyWindowInsets() {
         final View root = findViewById(R.id.root_layout);
-        final View topBar = findViewById(R.id.top_bar);
         final View bottomNav = findViewById(R.id.bottom_nav);
-        final int topPad = topBar.getPaddingTop();
         final int bottomPad = bottomNav.getPaddingBottom();
         ViewCompat.setOnApplyWindowInsetsListener(root, (v, insets) -> {
             androidx.core.graphics.Insets bars = insets.getInsets(
                     WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
-            topBar.setPadding(topBar.getPaddingLeft(), topPad + bars.top,
-                    topBar.getPaddingRight(), topBar.getPaddingBottom());
+            root.setPadding(root.getPaddingLeft(), bars.top,
+                    root.getPaddingRight(), 0);
             bottomNav.setPadding(bottomNav.getPaddingLeft(), bottomNav.getPaddingTop(),
                     bottomNav.getPaddingRight(), bottomPad + bars.bottom);
             ViewGroup.LayoutParams lp = bottomNav.getLayoutParams();

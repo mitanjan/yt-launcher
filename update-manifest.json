@@ -1,7 +1,7 @@
 {
-  "versionCode": 23,
-  "versionName": "0.0.8",
-  "apkUrl": "https://github.com/mitanjan/yt-launcher/releases/download/0.0.8/app-admin-release.apk",
-  "fleetApkUrl": "https://github.com/mitanjan/yt-launcher/releases/download/0.0.8/app-fleet-release.apk",
-  "notes": "Colored status dots across Node Distribution, metric cells, device cards and topology; restores missing Activity event titles; keyguard-aware playback bridge, live Telegram peer telemetry, copyable fleet IDs."
+  "versionCode": 24,
+  "versionName": "0.0.9",
+  "apkUrl": "https://github.com/mitanjan/yt-launcher/releases/download/0.0.9/app-admin-release.apk",
+  "fleetApkUrl": "https://github.com/mitanjan/yt-launcher/releases/download/0.0.9/app-fleet-release.apk",
+  "notes": "Fix boot crash-loop on Android 12+ (dataSync FGS blocked at BOOT_COMPLETED); remove unused top bar; Devices-tab highlight fix; includes live Telegram peer telemetry and keyguard-aware playback bridge."
 }

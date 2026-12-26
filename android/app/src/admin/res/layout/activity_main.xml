@@ -6,63 +6,7 @@
     android:background="@color/bg_base"
     android:orientation="vertical">
 
-    <LinearLayout
-        android:id="@+id/top_bar"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:minHeight="56dp"
-        android:background="@color/bg_panel"
-        android:gravity="center_vertical"
-        android:orientation="horizontal"
-        android:paddingStart="16dp"
-        android:paddingEnd="16dp"
-        android:paddingTop="10dp"
-        android:paddingBottom="10dp">
 
-        <LinearLayout
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:orientation="vertical">
-
-            <TextView
-                style="@style/CommandLabel"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:ellipsize="end"
-                android:maxLines="1"
-                android:text="YT LAUNCHER // COMMAND CENTER" />
-
-            <TextView
-                android:id="@+id/top_device"
-                style="@style/CommandMeta"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="2dp"
-                android:ellipsize="end"
-                android:maxLines="1"
-                android:text="—" />
-        </LinearLayout>
-
-        <View
-            android:id="@+id/top_dot"
-            android:layout_width="7dp"
-            android:layout_height="7dp"
-            android:layout_marginEnd="8dp"
-            android:background="@drawable/status_dot_muted" />
-
-        <TextView
-            android:id="@+id/top_status"
-            style="@style/CommandLabel"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="OFFLINE" />
-    </LinearLayout>
-
-    <View
-        android:layout_width="match_parent"
-        android:layout_height="1dp"
-        android:background="@color/border" />
 
     <FrameLayout
         android:id="@+id/content"

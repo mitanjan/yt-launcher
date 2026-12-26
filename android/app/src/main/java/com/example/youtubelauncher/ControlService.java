@@ -156,12 +156,30 @@ public class ControlService extends Service {
 
     /** Starts (or restarts) the foreground poller. */
     public static void start(Context context) {
-        Intent intent = new Intent(context, ControlService.class);
-        if (Build.VERSION.SDK_INT >= 26) {
-            context.startForegroundService(intent);
-        } else {
-            context.startService(intent);
+        if (context == null) {
+            return;
         }
+        Intent intent = new Intent(context.getApplicationContext(), ControlService.class);
+        try {
+            if (Build.VERSION.SDK_INT >= 26) {
+                context.getApplicationContext().startForegroundService(intent);
+            } else {
+                context.getApplicationContext().startService(intent);
+            }
+        } catch (Exception e) {
+            // Android may block background/boot FGS starts (e.g. dataSync after boot).
+            Log.w(TAG, "Could not start control service: " + e.getMessage());
+            EventStore.record(context, EventStore.WARN, "Control service not started",
+                    String.valueOf(e.getMessage()));
+        }
+    }
+
+    /**
+     * dataSync foreground services cannot start from BOOT_COMPLETED on modern
+     * Android; the user must open the app once after reboot.
+     */
+    static boolean canStartFromBoot() {
+        return Build.VERSION.SDK_INT < 31;
     }
 
     private final BroadcastReceiver userPresentReceiver = new BroadcastReceiver() {
@@ -177,7 +195,18 @@ public class ControlService extends Service {
     public void onCreate() {
         super.onCreate();
         instance = this;
-        startForegroundNotification();
+        try {
+            startForegroundNotification();
+        } catch (Exception e) {
+            // Starting a dataSync FGS from BOOT_COMPLETED is blocked on Android 12+.
+            // Never crash-loop; the app will start the service when opened.
+            Log.w(TAG, "Foreground start not allowed: " + e.getMessage());
+            EventStore.record(this, EventStore.WARN, "Control service deferred",
+                    "Open the app once to start Telegram control (" + e.getMessage() + ")");
+            instance = null;
+            stopSelf();
+            return;
+        }
         IntentFilter userPresent = new IntentFilter(Intent.ACTION_USER_PRESENT);
         if (Build.VERSION.SDK_INT >= 33) {
             registerReceiver(userPresentReceiver, userPresent, Context.RECEIVER_NOT_EXPORTED);
