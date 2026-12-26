@@ -103,29 +103,82 @@ final class SettingsScreen {
         manual.addView(play, DevicesScreen.topParams(c, 10));
         root.addView(manual);
 
-        // ---- permissions
-        root.addView(Ui.section(c, "PERMISSIONS"));
-        LinearLayout perms = Ui.panel(c, "BACKGROUND LAUNCH");
-        FleetState.Node localPerm = FleetState.local(c);
-        perms.addView(Ui.infoRow(c, "DISPLAY OVER OTHER APPS",
-                localPerm.backgroundLaunchAllowed ? "GRANTED" : "NOT GRANTED"));
-        TextView permHint = new TextView(c);
-        permHint.setTextAppearance(R.style.CommandMeta);
-        permHint.setText("Android's documented exemption for opening YouTube from a "
-                + "background command. No overlay window is drawn.");
-        perms.addView(permHint, DevicesScreen.topParams(c, 8));
-        Button overlayBtn = new Button(c);
-        overlayBtn.setTextAppearance(R.style.CommandButton);
-        overlayBtn.setText(localPerm.backgroundLaunchAllowed
-                ? "Permission Settings" : "Allow Background Launch");
-        overlayBtn.setOnClickListener(v -> host.openOverlaySettings());
-        perms.addView(overlayBtn, DevicesScreen.topParams(c, 10));
-        root.addView(perms);
+        // ---- required checks
+        root.addView(Ui.section(c, "REQUIRED CHECKS"));
+        FleetState.Node local = FleetState.local(c);
+        LinearLayout checks = Ui.panel(c, "KEEP THESE GREEN");
+        addCheck(c, checks, "Control service", ControlService.getInstance() != null,
+                "Restart app", () -> { ControlService.start(c); host.refresh(); });
+        addCheck(c, checks, "Background launch (Display over other apps)", local.backgroundLaunchAllowed,
+                "Open setting", host::openOverlaySettings);
+        android.os.PowerManager pm = (android.os.PowerManager) c.getSystemService(Context.POWER_SERVICE);
+        boolean batteryOk = pm != null && pm.isIgnoringBatteryOptimizations(c.getPackageName());
+        addCheck(c, checks, "Battery unrestricted / not optimized", batteryOk,
+                "Open battery setting", () -> {
+                    try {
+                        c.startActivity(new android.content.Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                                android.net.Uri.parse("package:" + c.getPackageName())).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK));
+                    } catch (Exception e) {
+                        try { c.startActivity(new android.content.Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)); } catch (Exception ignored) {}
+                    }
+                });
+        boolean notifs = androidx.core.app.NotificationManagerCompat.from(c).areNotificationsEnabled();
+        android.net.ConnectivityManager cm = (android.net.ConnectivityManager) c.getSystemService(Context.CONNECTIVITY_SERVICE);
+        android.net.Network active = cm == null ? null : cm.getActiveNetwork();
+        android.net.NetworkCapabilities caps = active == null ? null : cm.getNetworkCapabilities(active);
+        boolean internet = caps != null && (caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI)
+                || caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_CELLULAR)
+                || caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_ETHERNET));
+        addCheck(c, checks, "Internet / data connection", internet,
+                "Open settings", () -> {
+                    try { c.startActivity(new android.content.Intent(android.provider.Settings.ACTION_WIRELESS_SETTINGS).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)); } catch (Exception ignored) {}
+                });
+        addCheck(c, checks, "Notifications enabled", notifs,
+                "Open setting", () -> {
+                    android.content.Intent i = new android.content.Intent();
+                    if (android.os.Build.VERSION.SDK_INT >= 26) {
+                        i.setAction(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS);
+                        i.putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, c.getPackageName());
+                    } else {
+                        i.setAction("android.settings.APP_NOTIFICATION_SETTINGS");
+                        i.putExtra("app_package", c.getPackageName());
+                        i.putExtra("app_uid", c.getApplicationInfo().uid);
+                    }
+                    i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
+                    try { c.startActivity(i); } catch (Exception ignored) { }
+                });
+        addCheck(c, checks, "Telegram configured", local.telegramConfigured,
+                "Edit above", () -> tokenField.requestFocus());
+        addCheck(c, checks, "Allowed user ID set", !TelegramConfig.allowedUsers(c).isEmpty(),
+                "Edit above", () -> usersField.requestFocus());
+        addCheck(c, checks, "Bot token verified", TelegramConfig.botId(c) > 0,
+                "Verify token", verify::performClick);
+        addCheck(c, checks, "Group heartbeat transport", TelegramConfig.groupChatId(c) != 0L,
+                "Edit above", () -> groupField.requestFocus());
+        addCheck(c, checks, "YouTube installed", local.youtubeInstalled,
+                "Install", () -> {
+                    try { c.startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW,
+                            android.net.Uri.parse("market://details?id=com.google.android.youtube")).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)); } catch (Exception ignored) {}
+                });
+        addCheck(c, checks, "Install updates allowed", local.installAllowed,
+                "Open setting", host::requestInstallPermission);
+        TextView vendorNote = new TextView(c);
+        vendorNote.setTextAppearance(R.style.CommandMeta);
+        vendorNote.setText("OEM note: on vivo/Xiaomi/Oppo/Samsung enable Auto-start and allow background activity (App Info / battery manager). If force-stopped or OEM-killed, the app cannot report until opened once.");
+        checks.addView(vendorNote, DevicesScreen.topParams(c, 10));
+        Button appInfo = new Button(c);
+        appInfo.setTextAppearance(R.style.CommandButton);
+        appInfo.setText("Open App Info (Auto-start)");
+        appInfo.setOnClickListener(v -> {
+            try { c.startActivity(new android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    android.net.Uri.parse("package:" + c.getPackageName())).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)); } catch (Exception ignored) {}
+        });
+        checks.addView(appInfo, DevicesScreen.topParams(c, 8));
+        root.addView(checks);
 
         // ---- app update
         root.addView(Ui.section(c, "APP UPDATE"));
         LinearLayout update = Ui.panel(c, "ONE-TAP UPDATE");
-        FleetState.Node local = FleetState.local(c);
         update.addView(Ui.infoRow(c, "INSTALLED",
                 local.appVersion + " (" + local.appVersionCode + ")"));
         update.addView(Ui.infoRow(c, "INSTALL PERMISSION",
@@ -162,6 +215,52 @@ final class SettingsScreen {
         addCommand(c, ref, "/status -d <id>", "Only that phone replies");
         root.addView(ref);
         return scroll;
+    }
+
+    private static void addCheck(Context c, LinearLayout parent, String label, boolean ok,
+                                 String action, Runnable onAction) {
+        LinearLayout row = new LinearLayout(c);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        int pad = Ui.dp(c, 12);
+        row.setPadding(pad, Ui.dp(c, 9), pad, Ui.dp(c, 9));
+
+        TextView dot = new TextView(c);
+        dot.setText("●");
+        dot.setTextColor(c.getResources().getColor(ok ? R.color.accent : R.color.error));
+        dot.setTextSize(12);
+        row.addView(dot);
+
+        LinearLayout body = new LinearLayout(c);
+        body.setOrientation(LinearLayout.VERTICAL);
+        TextView name = new TextView(c);
+        name.setTextAppearance(R.style.CommandMeta);
+        name.setText(label);
+        body.addView(name);
+        TextView state = new TextView(c);
+        state.setTextAppearance(R.style.CommandLabel);
+        state.setTextSize(10);
+        state.setAllCaps(true);
+        state.setText(ok ? "ON" : "OFF");
+        state.setTextColor(c.getResources().getColor(ok ? R.color.accent : R.color.error));
+        body.addView(state, DevicesScreen.topParams(c, 2));
+        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        blp.leftMargin = Ui.dp(c, 10);
+        row.addView(body, blp);
+
+        TextView btn = new TextView(c);
+        btn.setTextAppearance(R.style.CommandLabel);
+        btn.setText(action.toUpperCase());
+        btn.setTextColor(c.getResources().getColor(R.color.accent_dim));
+        btn.setPadding(Ui.dp(c, 6), Ui.dp(c, 4), 0, Ui.dp(c, 4));
+        btn.setOnClickListener(v -> onAction.run());
+        row.addView(btn);
+        parent.addView(row);
+
+        View divider = new View(c);
+        divider.setBackgroundResource(R.drawable.divider);
+        parent.addView(divider, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 1));
     }
 
     private static void addCommand(Context c, LinearLayout parent, String cmd, String desc) {

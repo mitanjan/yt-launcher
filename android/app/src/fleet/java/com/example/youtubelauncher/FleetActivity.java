@@ -3,10 +3,13 @@ package com.example.youtubelauncher;
 import android.app.Activity;
 import android.content.ClipData;
 import android.content.ClipboardManager;
+import android.content.ComponentName;
 import android.content.Intent;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
+import android.os.PowerManager;
 import android.provider.Settings;
 import android.view.ViewGroup;
 import android.widget.Button;
@@ -16,6 +19,7 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import androidx.core.app.NotificationManagerCompat;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
 
@@ -31,8 +35,21 @@ public class FleetActivity extends Activity implements UpdateAction.Host {
     private TextView groupIdValue;
     private TextView updateStatus;
     private String currentUpdateStatus;
+    private final java.util.ArrayList<CheckRow> checks = new java.util.ArrayList<>();
     private final Handler main = new Handler();
     private final Runnable delayedRefresh = this::refresh;
+
+    private interface BoolSupplier { boolean get(); }
+    private interface IntSupplier { int get(); } // 1=ON, 0=OFF, -1=MANUAL/UNKNOWN
+
+    private static final class CheckRow {
+        final IntSupplier state;
+        final TextView value;
+        CheckRow(IntSupplier state, TextView value) {
+            this.state = state;
+            this.value = value;
+        }
+    }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -74,21 +91,6 @@ public class FleetActivity extends Activity implements UpdateAction.Host {
         botIdValue = copyRow(ids, "BOT ID", "Bot ID");
         groupIdValue = copyRow(ids, "GROUP ID", "Group ID");
         root.addView(ids);
-
-        root.addView(section("PERMISSIONS"));
-        Button overlay = button("Allow Background Launch (Display over other apps)", false);
-        overlay.setOnClickListener(v -> {
-            Intent intent = new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                    Uri.fromParts("package", getPackageName(), null));
-            try {
-                startActivity(intent);
-            } catch (Exception e) {
-                Toast.makeText(this, "Could not open overlay settings", Toast.LENGTH_LONG).show();
-            }
-        });
-        root.addView(overlay);
-        hint(root, "Android requires this permission so a Telegram command can open "
-                + "YouTube while this app is in the background. No overlay is drawn.");
 
         root.addView(section("TELEGRAM BOT"));
         EditText token = field(root, "BOT TOKEN", TelegramConfig.token(this));
@@ -167,6 +169,88 @@ public class FleetActivity extends Activity implements UpdateAction.Host {
         });
         root.addView(playBtn);
 
+        root.addView(section("REQUIRED CHECKS"));
+        hint(root, "Keep these green. If a fleet phone stops reporting, open this screen and fix any OFF item.");
+        LinearLayout checks = panel();
+        addCheck(checks, "Control service", () -> ControlService.getInstance() != null,
+                "Restart app",
+                () -> {
+                    ControlService.start(this);
+                    Toast.makeText(this, "Control service requested", Toast.LENGTH_SHORT).show();
+                    refresh();
+                },
+                "Runs the Telegram poller/heartbeat in foreground.");
+        addCheck(checks, "Background launch (Display over other apps)",
+                () -> Settings.canDrawOverlays(this),
+                "Open setting",
+                () -> openIntent(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                        Uri.fromParts("package", getPackageName(), null))),
+                "Required for commands to open YouTube while app is in background.");
+        addCheck(checks, "Internet / data connection",
+                this::hasInternet,
+                "Open settings",
+                () -> openIntent(new Intent(Settings.ACTION_WIRELESS_SETTINGS)),
+                "Telegram heartbeats and commands need an active mobile data or Wi-Fi connection.");
+        addCheck(checks, "Notifications",
+                () -> NotificationManagerCompat.from(this).areNotificationsEnabled(),
+                "Open setting",
+                () -> openNotificationSettings(),
+                "Needed for the foreground control-service notification and Android reliability.");
+        addCheck(checks, "Battery optimization (Unrestricted/Not optimized)",
+                () -> isIgnoringBatteryOptimizations(),
+                "Open setting",
+                this::openBatterySettings,
+                "Set battery to Unrestricted/Don't optimize so the poller is not killed.");
+        addCheck(checks, "Telegram configured",
+                () -> TelegramConfig.configured(this),
+                "Open bot fields",
+                () -> token.requestFocus(),
+                "Bot token + allowed user ID must be set.");
+        addCheck(checks, "Allowed user ID set",
+                () -> !TelegramConfig.allowedUsers(this).isEmpty(),
+                "Open bot fields",
+                () -> users.requestFocus(),
+                "Only these numeric Telegram user IDs can command this phone.");
+        addCheck(checks, "Bot token verified",
+                () -> TelegramConfig.botId(this) > 0,
+                "Verify token",
+                () -> verify.performClick(),
+                "Verifies token and learns this phone's numeric bot ID.");
+        addCheck(checks, "Group heartbeat transport",
+                () -> TelegramConfig.groupChatId(this) != 0L,
+                "Check group",
+                () -> group.requestFocus(),
+                "Group ID is auto-learned from the private Telegram group; needed for peer telemetry.");
+        addCheck(checks, "YouTube installed",
+                () -> FleetState.local(this).youtubeInstalled,
+                "Open store",
+                () -> openIntent(new Intent(Intent.ACTION_VIEW,
+                        Uri.parse("market://details?id=com.google.android.youtube"))),
+                "Real playback opens the YouTube app.");
+        addCheck(checks, "Install updates allowed",
+                () -> FleetState.local(this).installAllowed,
+                "Open setting",
+                () -> openIntent(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                        Uri.fromParts("package", getPackageName(), null))),
+                "Allows one-tap APK updates from the app.");
+        addAutoStartCheck(checks);
+        root.addView(checks);
+
+        LinearLayout permButtons = new LinearLayout(this);
+        permButtons.setOrientation(LinearLayout.HORIZONTAL);
+        Button overlay = button("Background launch", false);
+        overlay.setOnClickListener(v -> openIntent(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                Uri.fromParts("package", getPackageName(), null))));
+        Button battery = button("Battery settings", false);
+        battery.setOnClickListener(v -> openBatterySettings());
+        permButtons.addView(overlay, weight());
+        permButtons.addView(battery, weight());
+        root.addView(permButtons, topGap(8));
+        Button appInfo = button("Open App Info (Auto-start / background)", false);
+        appInfo.setOnClickListener(v -> openIntent(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                Uri.fromParts("package", getPackageName(), null))));
+        root.addView(appInfo, topGap(8));
+
         root.addView(section("ONE-TAP UPDATE"));
         updateStatus = new TextView(this);
         updateStatus.setTextColor(getColor(R.color.text_secondary));
@@ -206,6 +290,8 @@ public class FleetActivity extends Activity implements UpdateAction.Host {
                         ? "RUNNING" : "STOPPED") + "\n"
                 + "Background launch: " + (n.backgroundLaunchAllowed
                         ? "GRANTED" : "NOT GRANTED") + "\n"
+                + "Battery unrestricted: " + (isIgnoringBatteryOptimizations() ? "YES" : "NO") + "\n"
+                + "Notifications: " + (NotificationManagerCompat.from(this).areNotificationsEnabled() ? "ON" : "OFF") + "\n"
                 + "Telegram channel: " + (n.telegramConfigured ? "LINKED" : "NOT CONFIGURED") + "\n"
                 + "YouTube: " + (n.youtubeInstalled ? "INSTALLED" : "NOT INSTALLED") + "\n"
                 + "Version: " + n.appVersion + " (" + n.appVersionCode + ")");
@@ -214,6 +300,7 @@ public class FleetActivity extends Activity implements UpdateAction.Host {
                 ? String.valueOf(TelegramConfig.botId(this)) : "not verified");
         groupIdValue.setText(TelegramConfig.groupChatId(this) == 0
                 ? "not learned" : String.valueOf(TelegramConfig.groupChatId(this)));
+        refreshChecks();
         onUpdateStatus(currentUpdateStatus);
     }
 
@@ -342,6 +429,193 @@ public class FleetActivity extends Activity implements UpdateAction.Host {
 
     private int dp(int value) {
         return Math.round(value * getResources().getDisplayMetrics().density);
+    }
+
+    private LinearLayout panel() {
+        LinearLayout p = new LinearLayout(this);
+        p.setOrientation(LinearLayout.VERTICAL);
+        p.setBackgroundResource(R.drawable.bg_panel);
+        int pad = dp(12);
+        p.setPadding(pad, pad, pad, pad);
+        return p;
+    }
+
+    private LinearLayout.LayoutParams topGap(int dp) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = dp(dp);
+        return lp;
+    }
+
+    private void addCheck(LinearLayout parent, String label, BoolSupplier ok,
+                          String actionText, Runnable action, String note) {
+        addCheckState(parent, label, () -> ok.get() ? 1 : 0, actionText, action, note);
+    }
+
+    private void addAutoStartCheck(LinearLayout parent) {
+        Intent intent = autoStartIntent();
+        if (intent == null) {
+            addCheckState(parent, "Auto-start / background launch (vendor)",
+                    () -> -1, "Open App Info",
+                    () -> openIntent(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                            Uri.fromParts("package", getPackageName(), null))),
+                    "Android cannot read this state. On vivo/Xiaomi/Oppo etc., open App Info and enable Auto-start / allow background activity.");
+            return;
+        }
+        addCheckState(parent, "Auto-start / background launch (vendor)",
+                () -> -1, "Open setting",
+                () -> openIntent(intent),
+                "Android cannot read this OEM state. Open the setting and make sure Auto-start and background running are ON.");
+    }
+
+    private void addCheckState(LinearLayout parent, String label, IntSupplier state,
+                               String actionText, Runnable action, String note) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(android.view.Gravity.TOP);
+        row.setPadding(0, dp(8), 0, dp(8));
+
+        TextView dot = new TextView(this);
+        dot.setText("●");
+        dot.setTextSize(12);
+        dot.setPadding(0, dp(2), dp(10), 0);
+        row.addView(dot);
+
+        LinearLayout body = new LinearLayout(this);
+        body.setOrientation(LinearLayout.VERTICAL);
+        TextView name = new TextView(this);
+        name.setText(label);
+        name.setTextColor(getColor(R.color.text_primary));
+        name.setTextSize(14);
+        body.addView(name);
+        TextView detail = new TextView(this);
+        detail.setText(note);
+        detail.setTextColor(getColor(R.color.text_secondary));
+        detail.setTextSize(12);
+        body.addView(detail);
+        row.addView(body, weight());
+
+        TextView stateText = new TextView(this);
+        stateText.setTextSize(11);
+        stateText.setPadding(0, 0, dp(8), 0);
+        row.addView(stateText);
+
+        TextView btn = new TextView(this);
+        btn.setText(actionText.toUpperCase());
+        btn.setTextAppearance(R.style.CommandLabel);
+        btn.setTextColor(getColor(R.color.accent));
+        btn.setPadding(dp(8), dp(4), 0, dp(4));
+        btn.setOnClickListener(v -> action.run());
+        row.addView(btn);
+
+        checks.add(new CheckRow(state, stateText));
+        stateText.setTag(dot);
+        if (parent.getChildCount() > 0) {
+            android.view.View divider = new android.view.View(this);
+            divider.setBackgroundResource(R.drawable.divider);
+            parent.addView(divider, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, 1));
+        }
+        parent.addView(row, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+    }
+
+    private void refreshChecks() {
+        for (CheckRow c : checks) {
+            int s = c.state.get();
+            TextView dot = c.value.getTag() instanceof TextView ? (TextView) c.value.getTag() : null;
+            if (s > 0) {
+                c.value.setText("ON");
+                c.value.setTextColor(getColor(R.color.accent));
+                if (dot != null) dot.setTextColor(getColor(R.color.accent));
+            } else if (s == 0) {
+                c.value.setText("OFF");
+                c.value.setTextColor(getColor(R.color.error));
+                if (dot != null) dot.setTextColor(getColor(R.color.error));
+            } else {
+                c.value.setText("MANUAL");
+                c.value.setTextColor(getColor(R.color.warning));
+                if (dot != null) dot.setTextColor(getColor(R.color.warning));
+            }
+        }
+    }
+
+    private boolean hasInternet() {
+        android.net.ConnectivityManager cm = getSystemService(android.net.ConnectivityManager.class);
+        if (cm == null) return false;
+        android.net.Network n = cm.getActiveNetwork();
+        if (n == null) return false;
+        android.net.NetworkCapabilities caps = cm.getNetworkCapabilities(n);
+        return caps != null && (caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI)
+                || caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_CELLULAR)
+                || caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_ETHERNET));
+    }
+
+    private boolean isIgnoringBatteryOptimizations() {
+        PowerManager pm = getSystemService(PowerManager.class);
+        return pm != null && pm.isIgnoringBatteryOptimizations(getPackageName());
+    }
+
+    private void openBatterySettings() {
+        Intent direct = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                Uri.parse("package:" + getPackageName()));
+        try {
+            startActivity(direct);
+            return;
+        } catch (Exception ignored) {
+        }
+        openIntent(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS));
+    }
+
+    private void openNotificationSettings() {
+        Intent intent = new Intent();
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            intent.setAction(Settings.ACTION_APP_NOTIFICATION_SETTINGS);
+            intent.putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName());
+        } else {
+            intent.setAction("android.settings.APP_NOTIFICATION_SETTINGS");
+            intent.putExtra("app_package", getPackageName());
+            intent.putExtra("app_uid", getApplicationInfo().uid);
+        }
+        openIntent(intent);
+    }
+
+    private void openIntent(Intent intent) {
+        try {
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(intent);
+        } catch (Exception e) {
+            try {
+                startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        Uri.fromParts("package", getPackageName(), null)));
+            } catch (Exception e2) {
+                Toast.makeText(this, "Could not open settings on this device", Toast.LENGTH_LONG).show();
+            }
+        }
+    }
+
+    private Intent autoStartIntent() {
+        // Common OEM auto-start/background screens. Only returned if resolvable.
+        String[][] candidates = new String[][]{
+                {"com.miui.securitycenter", "com.miui.permcenter.autostart.AutoStartManagementActivity"},
+                {"com.letv.android.letvsafe", "com.letv.android.letvsafe.AutobootManageActivity"},
+                {"com.huawei.systemmanager", "com.huawei.systemmanager.startupmgr.ui.StartupNormalAppListActivity"},
+                {"com.huawei.systemmanager", "com.huawei.systemmanager.optimize.process.ProtectActivity"},
+                {"com.coloros.safecenter", "com.coloros.safecenter.permission.startup.StartupAppListActivity"},
+                {"com.coloros.safecenter", "com.coloros.safecenter.startupapp.StartupAppListActivity"},
+                {"com.oppo.safe", "com.oppo.safe.permission.startup.StartupAppListActivity"},
+                {"com.iqoo.secure", "com.iqoo.secure.ui.phoneoptimize.AddWhiteListActivity"},
+                {"com.iqoo.secure", "com.iqoo.secure.ui.phoneoptimize.BgStartUpManager"},
+                {"com.vivo.permissionmanager", "com.vivo.permissionmanager.activity.BgStartUpManagerActivity"},
+                {"com.asus.mobilemanager", "com.asus.mobilemanager.MainActivity"},
+                {"com.samsung.android.lool", "com.samsung.android.sm.ui.battery.BatteryActivity"}
+        };
+        for (String[] c : candidates) {
+            Intent i = new Intent();
+            i.setComponent(new ComponentName(c[0], c[1]));
+            if (getPackageManager().resolveActivity(i, 0) != null) return i;
+        }
+        return null;
     }
 
     @Override

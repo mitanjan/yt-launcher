@@ -59,8 +59,8 @@ apps"); the app requests that permission once and **never draws an overlay**.
    poller via Bot API `setMySettings`; nothing to type in @BotFather.
 4. Get your numeric user id from [@userinfobot](https://t.me/userinfobot).
 5. Install the right APK per phone:
-   - Admin: `https://github.com/mitanjan/yt-launcher/releases/download/0.0.9/app-admin-release.apk`
-   - Fleet: `https://github.com/mitanjan/yt-launcher/releases/download/0.0.9/app-fleet-release.apk`
+   - Admin: `https://github.com/mitanjan/yt-launcher/releases/download/0.0.10/app-admin-release.apk`
+   - Fleet: `https://github.com/mitanjan/yt-launcher/releases/download/0.0.10/app-fleet-release.apk`
 
    Or build/install over adb:
    ```bash
