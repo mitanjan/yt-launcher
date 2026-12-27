@@ -1,7 +1,7 @@
 {
-  "versionCode": 25,
-  "versionName": "0.0.10",
-  "apkUrl": "https://github.com/mitanjan/yt-launcher/releases/download/0.0.10/app-admin-release.apk",
-  "fleetApkUrl": "https://github.com/mitanjan/yt-launcher/releases/download/0.0.10/app-fleet-release.apk",
-  "notes": "Required-checks panel on fleet and admin settings with live ON/OFF state and one-tap fix shortcuts: control service, background launch (Display over other apps), internet, notifications, battery unrestricted, Telegram config/allowed user/token/group, YouTube, install permission and vendor auto-start link. Includes 0.0.9 boot crash fix and top bar removal."
+  "versionCode": 26,
+  "versionName": "0.0.11",
+  "apkUrl": "https://github.com/mitanjan/yt-launcher/releases/download/0.0.11/app-admin-release.apk",
+  "fleetApkUrl": "https://github.com/mitanjan/yt-launcher/releases/download/0.0.11/app-fleet-release.apk",
+  "notes": "Lowered minSdk from 29 to 26 (Android 8+) so older phones like the Mi A1 (Android 9) can install the APK instead of failing with INSTALL_FAILED_OLDER_SDK; same signing certificate, boot auto-start allowed below Android 12."
 }

@@ -12,10 +12,10 @@ android {
         // against sideloaded apps. Ship a real-looking product id instead.
         // (The namespace/source package stays the same.)
         applicationId = "com.mit.ytlauncher"
-        minSdk = 29
+        minSdk = 26
         targetSdk = 36
-        versionCode = 25
-        versionName = "0.0.10"
+        versionCode = 26
+        versionName = "0.0.11"
     }
 
     // Command center lives only in the admin edition; fleet phones ship a
