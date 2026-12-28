@@ -1,7 +1,7 @@
 {
-  "versionCode": 26,
-  "versionName": "0.0.11",
-  "apkUrl": "https://github.com/mitanjan/yt-launcher/releases/download/0.0.11/app-admin-release.apk",
-  "fleetApkUrl": "https://github.com/mitanjan/yt-launcher/releases/download/0.0.11/app-fleet-release.apk",
-  "notes": "Lowered minSdk from 29 to 26 (Android 8+) so older phones like the Mi A1 (Android 9) can install the APK instead of failing with INSTALL_FAILED_OLDER_SDK; same signing certificate, boot auto-start allowed below Android 12."
+  "versionCode": 27,
+  "versionName": "0.0.12",
+  "apkUrl": "https://github.com/mitanjan/yt-launcher/releases/download/0.0.12/app-admin-release.apk",
+  "fleetApkUrl": "https://github.com/mitanjan/yt-launcher/releases/download/0.0.12/app-fleet-release.apk",
+  "notes": "New app launcher icon on both admin and fleet editions (adaptive icon fitted to the circular safe zone on the #071A10 dark-green background, plus legacy square and round icons); includes Android 8+ (minSdk 26) support from 0.0.11."
 }
